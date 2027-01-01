@@ -21,3 +21,5 @@ web/test-results
 web/playwright-report
 web/e2e
 web/test
+
+web/prototype

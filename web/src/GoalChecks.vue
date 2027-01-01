@@ -1,4 +1,5 @@
 <script setup>
+import { Separator } from 'reka-ui'
 import { ArrowRight, Check, Pencil } from 'lucide-vue-next'
 import { icons, formatDay } from './plan'
 import { actions, hasValue, feedback } from './review'
@@ -17,7 +18,7 @@ defineEmits(['check','review'])
           <span v-if="!r.future">{{feedback(r,r.check.actual,r.check.expected)[0]}}</span>
           <span v-else>{{r.sum?'Сумма действий':r.scheduled?'Проверка '+formatDay(r.scheduledDate):'План действий'}}</span>
         </div>
-        <button v-if="r.canMeasure && r.canPlan" class="icon" title="Изменить замер" @click="$emit('check',r)"><Pencil/></button>
+        <button v-if="r.canMeasure && r.canPlan" class="icon" title="Изменить замер" aria-haspopup="dialog" @click="$emit('check',r)"><Pencil/></button>
       </div>
       <p v-if="r.experiment" class="experiment"><b>Проверяем</b> · {{r.experiment}}</p>
       <div v-if="r.sum && !r.future" class="readout"><strong>{{r.check.actual}} из {{r.goal.target}} {{r.unit}}</strong>{{r.ongoing?'Накоплено на сегодня':'Накоплено к концу недели'}}</div>
@@ -28,10 +29,9 @@ defineEmits(['check','review'])
           <dd>{{hasValue(value)?value:'—'}} <small v-if="hasValue(value)">{{r.unit}}</small></dd>
         </div>
       </dl>
+      <Separator v-if="r.rows.length" class="divider"/>
       <div v-for="row in r.rows" :key="row.task.id" class="effort-row">
-        <div>{{row.task.title}}
-
-        </div>
+        <div>{{row.task.title}}</div>
         <b v-if="row.effort">{{row.effort.actual}} из {{row.effort.target}} {{row.effort.unit}}</b>
         <b v-else>{{row.count}} из {{row.days}} раз</b>
       </div>
@@ -44,10 +44,10 @@ defineEmits(['check','review'])
           <small v-if="hasValue(r.nextCheck?.expected)">Следующий ориентир · {{r.nextCheck.expected}} {{r.nextCheck.unit}}</small>
         </template>
       </div>
-      <button v-if="r.canPlan" :class="r.check.decision?'subtle':'primary'" @click="$emit('review',r)">
+      <button v-if="r.canPlan" :class="r.check.decision?'subtle':'primary'" aria-haspopup="dialog" @click="$emit('review',r)">
         {{r.check.decision?'Пересмотреть решение':'Разобрать неделю'}} <ArrowRight/>
       </button>
-      <button v-else-if="r.canMeasure && (!r.future || r.scheduled)" class="subtle" @click="$emit('check',r)">{{r.future?'Задать ориентир':'Записать результат'}} <Pencil/></button>
+      <button v-else-if="r.canMeasure && (!r.future || r.scheduled)" class="subtle" aria-haspopup="dialog" @click="$emit('check',r)">{{r.future?'Задать ориентир':'Записать результат'}} <Pencil/></button>
     </article>
     <div v-if="!reports.length" class="panel empty">На этой неделе пока нет целей с запланированными действиями.</div>
   </div>
@@ -68,6 +68,7 @@ dl div{flex:1;min-width:0}
 dl div+div{padding-left:16px;border-left:1px solid var(--line)}
 dd{margin:4px 0 0;font-weight:750;font-size:20px}
 dd small{color:inherit}
+.divider{height:1px;background:var(--line);margin-top:12px}
 .effort-row{justify-content:space-between;font-size:14px;font-weight:650;padding:12px 0}
 .effort-row+.effort-row{border-top:1px solid var(--line)}
 .effort-row b{max-width:45%;flex-shrink:0;text-align:right}
@@ -81,10 +82,8 @@ strong{gap:6px}
   dl{padding:10px;margin-top:15px}
   dl div+div{padding-left:8px}
   .report-name{gap:10px}
-  h3{font-size:15px}
-  dt,small{font-size:11px}
+  h3{font-size:16px}
   dd{font-size:17px}
-  .effort-row{font-size:13px}
   article>button{width:100%}
 }
 </style>

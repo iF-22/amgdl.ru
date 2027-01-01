@@ -1,44 +1,13 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Амигдала · Просмотр макета</title>
-<style>
-*{box-sizing:border-box}
-/* Keep the device frame above the floating input in the preview browser. */
-body{margin:0;background:#e8e9e9;color:#182130;font:14px system-ui;display:flex;flex-direction:column;height:100dvh;padding-bottom:max(72px,env(safe-area-inset-bottom,0px))}
-nav,div{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px}
-nav{padding:9px;background:white;border-bottom:1px solid #dfe3e6;gap:8px 26px}
-button,a{color:inherit;cursor:pointer;font:inherit;background:none;border:0;padding:9px 13px;border-radius:20px;text-decoration:none}
-button[aria-pressed=true]{background:#1d2b3c;color:white}
-a:hover,button:hover:not([aria-pressed=true]){background:#f2f3f5}
-iframe{width:390px;max-width:100%;min-height:0;margin:12px auto;flex:1;border:0;box-shadow:0 6px 24px #242b3717;background:white;border-radius:14px}
-@media(max-width:500px){button,a{padding:7px 8px}iframe{margin:0;border-radius:0}nav{font-size:13px}}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <title>Амигдала · Просмотр макета</title>
+  <link rel="icon" href="/mark.svg">
 </head>
 <body>
-<nav>
-<div role="group" aria-label="Устройство">
-<button data-screen="390px" aria-pressed="true">Телефон</button>
-<button data-screen="820px" aria-pressed="false">Планшет</button>
-<button data-screen="100%" aria-pressed="false">Компьютер</button>
-</div>
-<div>
-<a href="/#day" target="planner">Мой день</a>
-<a href="/#goals" target="planner">Мои цели</a>
-<a href="/#results" target="planner">Итоги</a>
-<a href="/#start" target="planner">Новая цель</a>
-<a href="/help/" target="planner">О методике</a>
-</div>
-</nav>
-<iframe title="Амигдала" name="planner" src="/"></iframe>
-<script>
-const buttons=document.querySelectorAll('button')
-for(const button of buttons)button.onclick=()=>{
-  for (const other of buttons) other.setAttribute('aria-pressed',String(other===button))
-  document.querySelector('iframe').style.width=button.dataset.screen
-}
-</script>
+  <div id="preview"></div>
+  <script type="module" src="/src/preview.js"></script>
 </body>
 </html>

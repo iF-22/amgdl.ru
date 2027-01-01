@@ -2,7 +2,7 @@
 import PlanNav from './PlanNav.vue'
 import { ArrowRight, BookOpen, Languages } from 'lucide-vue-next'
 const terms = [
-  ['True North','Долгосрочное направление развития','Помогает выбрать цель'],
+  ['True North','Долгосрочное направление развития','Ориентир для выбора цели'],
   ['Hoshin Objective','Какого изменения вы хотите достичь','Цель'],
   ['Hoshin Target','По какому показателю и значению вы узнаете об успехе','Показатель и цель в цифрах'],
   ['Hoshin Activities','Что вы делаете для достижения цели','Действия'],
@@ -44,20 +44,32 @@ const terms = [
       <p>Откройте <a href="/#results">«Итоги»</a> и выберите «Разобрать неделю». Если практика часто срывалась, попробуйте другое время или меньший объём. Если практиковались регулярно, а замер несколько раз подряд остаётся прежним, проверьте другой способ. Например, замените пересказ разговором с собеседником.</p>
       <p>Измените что-то одно и запишите, какого эффекта ждёте. Следующая неделя напомнит о решении. Если срок замера ещё не наступил, достаточно оценить, удаётся ли придерживаться расписания.</p>
 
-      <h2>Термины Хосин Канри</h2>
-      <table>
-        <thead><tr><th>Термин</th><th>Значение</th><th>В Амигдале</th></tr></thead>
-        <tbody><tr v-for="row in terms" :key="row[0]"><td v-for="item in row" :key="item">{{item}}</td></tr></tbody>
+      <h2 id="terms">Термины Хосин Канри</h2>
+      <table aria-labelledby="terms">
+        <thead>
+          <tr><th scope="col">Термин</th><th scope="col">Значение</th><th scope="col">В Амигдале</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="[term,meaning,usage] in terms" :key="term">
+            <th scope="row">{{term}}</th><td>{{meaning}}</td><td>{{usage}}</td>
+          </tr>
+        </tbody>
       </table>
+      <dl class="glossary" aria-labelledby="terms">
+        <div v-for="[term,meaning,usage] in terms" :key="term">
+          <dt>{{term}}</dt>
+          <dd>{{meaning}}. В&nbsp;Амигдале — {{usage.toLowerCase()}}.</dd>
+        </div>
+      </dl>
       <p class="sources">Подробнее о методике · <a href="https://kbjanderson.com/how-to-use-hoshin-kanri-for-personal-organizational-strategic-planning/">Личный Хосин Канри</a> · <a href="https://www.lean.org/lexicon-terms/pdca/">Цикл PDCA</a></p>
       <a href="/#start" class="primary">Создать цель <ArrowRight/></a>
     </article>
   </main>
 </template>
 <style scoped>
-a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:8px;font-weight:650}
-p a{color:var(--accent)}
-a.primary{color:white}
+a{color:inherit;text-decoration:none;font-weight:650}
+p a{color:var(--accent);overflow-wrap:anywhere}
+a.primary{color:white;display:inline-flex}
 .hero span{font-size:15px;font-weight:700}
 h1{margin-bottom:0}
 article{max-width:850px;margin:36px auto 0;font-size:16px;line-height:1.75}
@@ -67,18 +79,28 @@ p{margin:0 0 14px}
 .panel{font-size:15px;line-height:1.6}
 .panel svg{color:var(--accent)}
 .panel h3{margin:6px 0 12px}
-table{width:100%;border-collapse:collapse;font-size:15px}
-th,td{text-align:left;vertical-align:top;padding:13px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-th{background:var(--soft)}
-td:first-child{font-weight:700}
-.sources{font-size:14px;color:var(--muted);margin:18px 0 25px}
+table,.glossary{border:1px solid var(--line);border-radius:18px;background:var(--paper);font-size:15px;line-height:1.5}
+table{width:100%;border-spacing:0;overflow:hidden}
+th,td{padding:13px 16px;text-align:left;vertical-align:top;text-wrap:pretty}
+thead{background:var(--soft)}
+tbody :is(th,td){border-top:1px solid var(--line)}
+tbody th{white-space:nowrap}
+td:last-child{width:29%}
+.glossary{display:none;margin:0}
+.glossary>div{padding-block:12px}
+.glossary>div+div{border-top:1px solid var(--line)}
+dt{font-weight:750}
+dd{margin:3px 0 0;text-wrap:pretty}
+.sources{font-size:14px;color:var(--muted);margin-block:18px 25px;text-wrap:balance}
 @media(max-width:735px){
   .modes{grid-template-columns:1fr}
   h1{font-size:34px}
-  h2{font-size:22px}
-  article{font-size:15px;margin-top:24px}
-  table{font-size:13px;line-height:1.5;table-layout:fixed}
-  td,th{padding:10px 5px}
-  td:nth-child(2),th:nth-child(2){width:41%}
+  h2{font-size:22px;text-wrap:balance}
+  article{--inset:4vw;font-size:15px;margin-top:24px}
+  article>h2,article>p,article>.primary{margin-inline:var(--inset)}
+  table{display:none}
+  .glossary{display:block}
+  .panel,.glossary{padding-inline:calc(var(--inset) - 1px)}
 }
+@media(max-width:540px){article{--inset:18px}}
 </style>

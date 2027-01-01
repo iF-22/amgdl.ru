@@ -1,59 +1,81 @@
 <script setup>
 import { computed } from 'vue'
-import { Sigma, CalendarCheck } from 'lucide-vue-next'
+import { RadioGroupRoot, RadioGroupItem } from 'reka-ui'
+import { Sigma, CalendarCheck, Repeat2 } from 'lucide-vue-next'
 import { automatic, defaultCheck, frequencies } from './measurement'
+import DatePicker from './ui/DatePicker.vue'
+import ChoiceField from './ui/ChoiceField.vue'
+
 const goal = defineModel({required:true})
 const props = defineProps({today:String, editing:Boolean, measured:Boolean, current:Number})
 const sum = computed(()=>automatic(goal.value))
-function setDate() {
+const options = Object.entries(frequencies).map(([id,title])=>({id,title}))
+const min = computed(()=>props.editing ? undefined : props.today)
+function setDate(frequency) {
   const g=goal.value
-  g.firstCheck=defaultCheck(props.today,g.frequency,g.due)
+  g.frequency=frequency
+  g.firstCheck=defaultCheck(props.today,frequency,g.due)
+}
+function changeDue(day) {
+  goal.value.due=day
+  if (goal.value.firstCheck>day) setDate(goal.value.frequency)
 }
 function select(mode) {
   const g=goal.value
-  if (mode===g.mode) return
   g.mode=mode
-  if (mode==='manual') {
-    g.frequency ||= 'week'
-    if (!g.firstCheck) setDate()
-  }
+  if (mode==='manual' && !g.firstCheck) setDate(g.frequency || 'week')
 }
 </script>
 
 <template>
   <div class="measurement-fields">
-    <div class="methods" role="group" aria-label="Как измерять результат">
-      <button type="button" :aria-pressed="sum" @click="select('sum')"><Sigma :size="19"/>Сумма действий</button>
-      <button type="button" :aria-pressed="!sum" @click="select('manual')"><CalendarCheck :size="19"/>Отдельный замер</button>
+    <div class="field">
+      <span v-if="editing">Как измерять результат?</span>
+      <RadioGroupRoot :model-value="goal.mode" @update:model-value="select" class="methods" aria-label="Как измерять результат">
+        <RadioGroupItem value="sum"><Sigma :size="18"/>Сумма действий</RadioGroupItem>
+        <RadioGroupItem value="manual"><CalendarCheck :size="18"/>Отдельный замер</RadioGroupItem>
+      </RadioGroupRoot>
+      <p class="hint">{{sum?'Складываем объём выполненных действий.':'При проверке вы вводите результат сами.'}}</p>
     </div>
-    <p class="explain" v-if="sum">Например, записывайте, сколько страниц прочли за день. Мы сложим записи и покажем, сколько прочитано за всё время.</p>
-    <p class="explain" v-else>Например, вы занимаетесь английским каждый день, а раз в месяц проверяете, сколько минут можете говорить без переводчика.</p>
-    <div class="fields">
+    <div class="amounts">
       <label v-if="editing && (sum || !measured)">{{sum?'До учёта':'На старте'}}<input type="number" step="any" min="0" max="1000000000" required v-model.number="goal.baseline"></label>
-      <label v-else-if="!editing">{{sum?'Уже есть':'Сейчас'}}<input type="number" step="any" min="0" max="1000000000" required v-model.number="goal.value" placeholder="0"></label>
+      <label v-else-if="!editing">Сейчас<input type="number" step="any" min="0" max="1000000000" required v-model.number="goal.value" placeholder="0"></label>
       <label>Цель<input type="number" step="any" min="0" max="1000000000" required v-model.number="goal.target" :placeholder="sum?'300':'20'"></label>
       <label>Единица<input required v-model.trim="goal.unit" pattern=".*\S.*" maxlength="16" :placeholder="sum?'страниц':'минут'"></label>
     </div>
-    <p v-if="editing && sum" class="explain">К значению «До учёта» добавим все записи по отмеченным действиям в единицах цели. Получится {{current}} {{goal.unit}}.</p>
-    <label>Срок цели<input type="date" required v-model="goal.due" :min="editing?undefined:today" @change="goal.firstCheck && goal.firstCheck>goal.due && setDate()"></label>
-    <template v-if="!sum">
-      <label>Как часто проверять результат?
-        <select v-model="goal.frequency" @change="setDate"><option v-for="(label,key) in frequencies" :key="key" :value="key">{{label}}</option></select>
-      </label>
-      <label v-if="goal.frequency!=='event'">Дата первой проверки<input type="date" required :max="goal.due" :min="editing?undefined:today" v-model="goal.firstCheck"></label>
-      <p v-else class="explain">Вносите текущий результат, когда он изменится. Например, после каждой прочитанной книги.</p>
-    </template>
+    <p v-if="editing && sum && current!=null" class="hint total">С учётом записей по действиям получится {{current}} {{goal.unit}}.</p>
+    <DatePicker label="Срок цели" :model-value="goal.due" :min="min" @update:model-value="changeDue"/>
+    <div v-if="!sum" class="schedule">
+      <ChoiceField label="Частота проверок" :options="options" :model-value="goal.frequency" @update:model-value="setDate"><Repeat2 :size="17"/></ChoiceField>
+      <DatePicker v-if="goal.frequency!=='event'" label="Первая проверка" v-model="goal.firstCheck" :min="min" :max="goal.due"/>
+      <p v-else class="hint">Вносите результат, когда он изменится.</p>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.measurement-fields{display:grid;gap:15px;min-width:0}
-.methods{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.methods button{border:1px solid var(--line);border-radius:12px;padding:12px 8px;font-size:14px}
-.methods button[aria-pressed=true]{color:var(--accent);border-color:currentColor;background:color-mix(in srgb,var(--accent) 6%,var(--paper))}
-.explain{color:var(--muted);font-size:14px;line-height:1.55;font-weight:500}
-label{display:grid;gap:6px;min-width:0;font-size:14px;font-weight:650}
-.fields{align-items:end;flex-wrap:nowrap}
-input,select{padding:10px}
-@media(max-width:480px){.methods button{font-size:13px;flex-direction:column}.fields{gap:7px}.fields label{font-size:12px}}
+.measurement-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space);container-type:inline-size}
+.methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:4px;gap:4px;border-radius:16px;background:var(--soft)}
+.methods button{font-size:14px;font-weight:700;line-height:1.3;min-height:42px;padding:6px;border-radius:12px;color:var(--muted)}
+.methods button:hover{color:var(--ink)}
+.methods button[aria-checked=true]{color:var(--accent);background:var(--paper);box-shadow:0 1px 5px #121e3218,0 0 0 1px #121e3205}
+.amounts,.schedule{display:flex;align-items:end;gap:14px}
+.amounts label,.schedule .field{flex:1}
+.schedule .hint{align-self:center;flex:1}
+.total{margin-top:calc(7px - var(--space))}
+@container (max-width:410px) {
+  .amounts,.schedule{gap:9px}
+  .methods button{gap:5px}
+  .schedule :deep(.control){font-size:14px;gap:5px;padding-inline:9px}
+  .schedule :deep(.control svg:first-child){display:none}
+}
+@container (max-width:372px) {
+  .methods button{font-size:13px;padding:5px 2px}
+  .methods svg{width:16px}
+}
+@container (max-width:314px) {
+  .methods svg{display:none}
+  .schedule{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space)}
+  .schedule :deep(.control svg:first-child){display:block}
+}
 </style>

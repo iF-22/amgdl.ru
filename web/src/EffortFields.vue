@@ -1,15 +1,19 @@
 <script setup>
 import { computed } from 'vue'
+import { SwitchRoot, SwitchThumb } from 'reka-ui'
 const effort = defineModel()
 const props = defineProps({ entries: Object, unit:String, required:Boolean })
 const recorded = computed(()=>Object.keys(props.entries || {}).length > 0)
-function changeMode(event) {
-  effort.value = event.target.checked ? {amount:'',unit:props.unit||''} : null
+function changeMode(enabled) {
+  effort.value = enabled ? {amount:'',unit:props.unit||''} : null
 }
 </script>
 <template>
   <div class="effort-fields">
-    <label v-if="!required" class="mode"><input type="checkbox" :checked="!!effort" :disabled="recorded" @change="changeMode">{{unit?'Прибавлять к цели':'Записывать количество'}}</label>
+    <SwitchRoot v-if="!required" class="switch-row" :model-value="!!effort" :disabled="recorded" @update:model-value="changeMode">
+      {{unit?'Прибавлять к цели':'Записывать количество'}}
+      <span class="switch"><SwitchThumb/></span>
+    </SwitchRoot>
     <div v-if="effort" class="fields">
       <label>План на день{{unit?' · '+unit:''}}<input type="number" step="any" min="0.001" max="1000000" required placeholder="15" v-model.number="effort.amount"></label>
       <label v-if="!unit">Единица<input required placeholder="страниц" pattern=".*\S.*" v-model.trim="effort.unit" maxlength="16" :readonly="recorded"></label>
@@ -18,10 +22,6 @@ function changeMode(event) {
   </div>
 </template>
 <style scoped>
-.effort-fields {display:grid;gap:12px}
-.mode {display:flex;align-items:center;gap:8px;cursor:pointer}
-.mode input {width:17px;height:17px;accent-color:var(--red);margin:0}
-label {display:grid;gap:5px;font-weight:650;font-size:14px}
-input {padding:10px 12px}
-small {color:var(--muted)}
+.effort-fields{display:grid;gap:12px}
+small{color:var(--muted);font-size:13px}
 </style>

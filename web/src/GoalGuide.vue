@@ -1,6 +1,11 @@
 <script setup>
 import { ref, computed, nextTick, watch } from 'vue'
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Plus, X, Pencil, Clock3, CalendarCheck, Target } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Plus, X, Pencil, CalendarCheck, Target } from 'lucide-vue-next'
+import { StepperRoot, StepperItem, StepperTrigger } from 'reka-ui'
+import Modal from './ui/Modal.vue'
+import DayPicker from './ui/DayPicker.vue'
+import TimeField from './ui/TimeField.vue'
+import GoalName from './ui/GoalName.vue'
 import MeasurementFields from './MeasurementFields.vue'
 import { automatic, cadence, clash, duplicateMessage, matchesUnit, defaultCheck } from './measurement'
 import EffortFields from './EffortFields.vue'
@@ -73,13 +78,19 @@ async function leave(section) {
 }
 defineExpose({leave})
 
+const replacing = ref(false)
+const replacement = ref(null)
 function choose(sample) {
-  if (sample.label === state.value.example) return
-  if (state.value.goal.title && !window.confirm('Заменить черновик выбранным примером?')) return
-  state.value = fresh(sample)
+  if (sample?.label === state.value.example) return
+  if (!goal.value.title) state.value = fresh(sample)
+  else {
+    replacement.value = sample
+    replacing.value = true
+  }
 }
-function toggleDay(item, day) {
-  item.days = item.days.includes(day) ? item.days.filter(d=>d!==day) : [...item.days,day]
+function replaceDraft() {
+  state.value = fresh(replacement.value)
+  replacing.value = false
 }
 async function jump(to) {
   if (props.saving || remoteDraft.value) return
@@ -104,7 +115,16 @@ function next() {
     return
   }
   if (step.value===1) {
+    if (!due || due<props.today) {
+      error.value='Выберите срок цели, начиная с сегодняшнего дня.'
+      return
+    }
     const sum = automatic(goal.value)
+    const {frequency,firstCheck}=goal.value
+    if (!sum && frequency!=='event' && (!firstCheck || firstCheck<props.today || firstCheck>due)) {
+      error.value='Выберите первую проверку с сегодняшнего дня до срока цели включительно.'
+      return
+    }
     if (value===target || sum && value>target) {
       error.value=sum?'Для суммы действий цель должна быть больше начального значения.':'Начальный и желаемый результаты должны различаться.'
       return
@@ -149,15 +169,15 @@ function next() {
   <section class="guide" aria-labelledby="guide-title">
     <div class="journey">
       <h2>{{count?'Новая цель':'Моя первая цель'}}</h2>
-      <ol aria-label="Шаги планирования">
-        <li v-for="([name],i) in steps" :key="i" :class="{reached:i<=step}">
-          <button type="button" :disabled="i>=step || saving" :aria-current="i===step?'step':undefined"
-            :aria-label="name" @click="jump(i)">
+      <StepperRoot as="ol" aria-label="Шаги планирования" :model-value="step+1" :announce="false"
+        @update:model-value="jump($event-1)">
+        <StepperItem as="li" v-for="([name],i) in steps" :key="i" :step="i+1" :class="{reached:i<=step}" :disabled="i>=step || saving">
+          <StepperTrigger :aria-label="name">
             <b><Check v-if="i<step" :size="16"/><template v-else>{{i+1}}</template></b>
             <span>{{name}}</span>
-          </button>
-        </li>
-      </ol>
+          </StepperTrigger>
+        </StepperItem>
+      </StepperRoot>
     </div>
 
     <form class="question" @submit.prevent="next">
@@ -174,17 +194,24 @@ function next() {
       <p class="hint">{{steps[step][2]}}</p>
 
       <div v-if="step===0" class="questions">
-        <label>Моя цель<input v-model.trim="goal.title" required maxlength="70" placeholder="Например, прочитать книгу"></label>
+        <GoalName v-model="state.goal" label="Моя цель"/>
+        <Modal v-model:open="replacing" title="Заменить черновик?" size="confirm">
+          <p>{{replacement?'Цель и действия будут взяты из шаблона «'+replacement.label+'».':'Поля цели и действий будут очищены.'}}</p>
+          <div class="actions">
+            <button type="button" @click="replacing=false">Отмена</button>
+            <button class="primary" type="button" @click="replaceDraft">{{replacement?'Заменить':'Очистить'}}</button>
+          </div>
+        </Modal>
         <div v-if="availableExamples.length" class="samples">
           <h3>Шаблоны целей</h3>
-          <button v-for="sample in availableExamples" :key="sample.label" type="button"
+          <button v-for="sample in availableExamples" :aria-haspopup="goal.title?'dialog':undefined" :key="sample.label" type="button"
             :class="['color'+sample.icon,{picked:state.example===sample.label}]"
             :aria-pressed="state.example===sample.label" @click="choose(sample)">
             <span class="tile"><component :is="icons[sample.icon]"/></span>
             {{sample.label}}
             <Check v-if="state.example===sample.label" :size="18"/><ChevronRight v-else :size="18"/>
           </button>
-          <button v-if="state.example" type="button" class="clear-example" @click="state=fresh()">Убрать шаблон</button>
+          <button v-if="state.example" type="button" class="clear-example" aria-haspopup="dialog" @click="choose()">Убрать шаблон</button>
         </div>
       </div>
 
@@ -202,12 +229,10 @@ function next() {
           <textarea :id="'intent-'+i" required v-model.trim="task.title" maxlength="130" placeholder="После завтрака рассказать другу о своих планах на английском"></textarea>
           <EffortFields v-model="task.effort" :unit="automatic(goal)?goal.unit:undefined" :required="automatic(goal) && i===0 && !!task.effort"/>
           <div class="when">
-            <label><Clock3 :size="16"/>Время<input type="time" v-model="task.time"></label>
+            <TimeField v-model="task.time"/>
             <button type="button" @click="task.days=[...everyDay]">Каждый день</button>
           </div>
-          <div class="day-options">
-            <button v-for="(name,d) in weekdays" :key="d" type="button" :aria-pressed="task.days.includes(d)" @click="toggleDay(task,d)">{{name}}</button>
-          </div>
+          <DayPicker v-model="task.days"/>
         </div>
         <button type="button" class="more-task" @click="state.intentions.push(newIntention())"><Plus :size="18"/>Ещё одно действие</button>
       </div>
@@ -255,18 +280,18 @@ function next() {
   background: linear-gradient(var(--mist), transparent 32%) center bottom / 100% 350px no-repeat,
     var(--art) 70% bottom / auto 350px no-repeat var(--mist);
 }
-.journey h2 { font-size: 24px; letter-spacing: -.8px }
+.journey h2 { font-size: 22px; letter-spacing: -.8px }
 ol { list-style:none; margin:30px 0 0; padding:0 }
 li { position:relative; padding-bottom:18px }
-li:last-child { padding:0 }
-li:not(:last-child)::after {
+li:last-of-type { padding:0 }
+li:not(:last-of-type)::after {
   content:''; width:1px; background:currentColor; opacity:.2;
   position:absolute; top:36px; bottom:2px; left:17px
 }
 li button { width:100%; justify-content:flex-start; gap:15px; font-size:16px }
 li button:disabled { opacity:.64 }
 li b { display:grid;place-items:center; width:34px;height:34px; border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:50%;font-size:14px }
-.reached button { opacity:1; font-weight:750 }
+.reached button:disabled,.reached button { opacity:1; font-weight:750 }
 .reached b { color:var(--accent);border-color:var(--accent) }
 [aria-current] b { color:white; background:var(--red); border-color:var(--red) }
 .question { display:flex; flex-direction:column; padding:45px 9% 42px; min-width:0 }
@@ -274,18 +299,16 @@ li b { display:grid;place-items:center; width:34px;height:34px; border:1px solid
 .step-top { font-size:13px;font-weight:750;color:var(--accent) }
 .step-top button,.intention-head button,.guide-actions small,.clear-example { font-size:13px; color:var(--muted) }
 .step-top button:hover,.clear-example:hover {color:var(--accent)}
-h1 { margin:22px 0 12px; font-size:clamp(34px,3.2vw,45px); letter-spacing:-.043em; line-height:1.08;outline:none;text-wrap:balance }
+h1 { margin:22px 0 12px; font-size:clamp(32px,3vw,40px); letter-spacing:-.043em; line-height:1.08;outline:none;text-wrap:balance }
 .hint,.note { color:color-mix(in srgb,var(--ink) 28%,var(--muted));line-height:1.58 }
 .hint { margin-bottom:26px }
 .note { font-size:14px }
 .questions {display:grid;grid-template-columns:minmax(0,1fr);gap:19px}
 label,h3,.intention-head { display:block; font-size:14px; font-weight:700 }
 label small { color:var(--muted); font-weight:500; margin-left:8px }
-textarea, input { display:block; margin-top:8px; padding:12px 14px; background:var(--bg); line-height:1.5 }
+textarea, input { display:block; margin-top:8px; padding:12px 14px; background:var(--paper); line-height:1.5 }
 textarea { min-height:94px; resize:vertical }
 textarea:focus,input:focus { outline-offset:0;outline-width:1px;background:var(--paper) }
-.fields { align-items:flex-end; display:grid; grid-template-columns:1fr 1fr 1.4fr }
-.fields label { min-width:0 }
 .samples { display:grid;gap:8px }
 .samples h3 { margin-bottom:3px }
 .samples button:not(.clear-example) { font-size:14px; justify-content:flex-start; gap:13px; padding:10px 15px 10px 11px; border:1px solid var(--line); border-radius:13px }
@@ -300,15 +323,11 @@ textarea:focus,input:focus { outline-offset:0;outline-width:1px;background:var(-
 .context { display:flex;align-items:center;gap:12px;padding:13px 15px }
 .context svg {color:var(--accent)}
 .intention-head {display:flex}
-.intention textarea {min-height:80px;margin-bottom:12px}
+.intention textarea {min-height:100px;margin-bottom:12px}
 .intention+.intention {border-top:1px solid var(--line);padding-top:20px}
-.when {margin:12px 0; font-size:13px}
-.when label {display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
-.when input {margin:0 0 0 3px;padding:6px 8px; width:auto}
+.when {margin:12px 0;align-items:end}
+.when button {min-height:44px}
 .when button,.more-task,.problem {font-size:14px;color:var(--accent)}
-.day-options {display:grid;grid-template-columns:repeat(7,1fr);gap:7px}
-.day-options button {font-size:14px; height:41px;border-radius:10px; background:var(--soft)}
-.day-options button[aria-pressed=true] {background:var(--red);color:white}
 .more-task {justify-self:start}
 .problem {margin-top:16px}
 .conflict {padding:14px;background:var(--soft);border-radius:12px;margin-top:12px;font-size:14px}
@@ -322,7 +341,7 @@ textarea:focus,input:focus { outline-offset:0;outline-width:1px;background:var(-
 .recap button>svg:last-child {width:15px}
 @media (max-width:980px) {
   .guide {margin-top:0;grid-template-columns:32% minmax(0,1fr)}
-  .journey {padding-left:10%;background-position:center bottom,67% bottom}
+  .journey {padding-left:10%;background-position:center bottom,63% bottom}
   .journey h2 {font-size:21px}
   .question {padding:36px 7%}
   li button {font-size:15px;gap:9px}
@@ -335,8 +354,8 @@ textarea:focus,input:focus { outline-offset:0;outline-width:1px;background:var(-
   li {padding:0}
   li button {display:block}
   li button:disabled {opacity:1}
-  li b {width:26px;height:26px;background:var(--mist);font-size:12px}
-  li span,li:not(:last-child)::after {display:none}
+  li b {width:26px;height:26px;background:var(--mist);font-size:13px}
+  li span,li:not(:last-of-type)::after {display:none}
   .question {padding:21px}
   h1 {font-size:32px;margin:17px 0 10px}
   .hint {font-size:14px;margin-bottom:19px}
@@ -345,18 +364,11 @@ textarea:focus,input:focus { outline-offset:0;outline-width:1px;background:var(-
   textarea {min-height:88px}
   .guide-actions {padding-top:22px}
   .guide-actions .primary {padding:12px 16px;min-width:108px;gap:12px}
-  .day-options {gap:4px}
   .when {gap:6px}
-  .fields input {padding:10px 6px}
-  .fields label {font-size:12px}
 }
 @media (max-width:480px) {
   .journey {background-size:cover,auto 138px;background-position:center,39% 57%}
   .question {padding:18px}
-  .step-top,.step-top button {font-size:12px}
-  .when label svg {display:none}
-  .when button {font-size:12px}
-  .guide-actions small {font-size:12px}
 }
 @media (max-width:370px) {
   .journey {padding-inline:15px}
@@ -365,7 +377,6 @@ textarea:focus,input:focus { outline-offset:0;outline-width:1px;background:var(-
   .step-top button {gap:3px}
   .guide-actions .primary {font-size:14px;min-width:96px}
   .samples button:not(.clear-example) {gap:8px;font-size:13px}
-  .day-options button {font-size:12px}
   .when {flex-wrap:wrap}
 }
 </style>
