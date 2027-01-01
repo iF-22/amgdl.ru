@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
 import { CircleHelp, Sun, Moon, Bell, UserRound, Plus, ChevronLeft, ChevronRight, X, Pencil, Trash2, ArrowRight, Repeat2, LogOut, Mail, CloudOff } from 'lucide-vue-next'
-import { dateKey, parseDay, addDays, formatDay, weekdays, percent, occurs, icons, blank, goalProgress, effortOn, isDone, recordEffort } from './plan'
+import { dateKey, parseDay, addDays, formatDay, weekdays, dayCompletion, occurs, icons, blank, goalProgress, effortOn, isDone, recordEffort } from './plan'
 import MeasurementFields from './MeasurementFields.vue'
 import { automatic, resultAt, cadence, nextCheck, defaultCheck, clash, duplicateMessage, matchesUnit, contributes } from './measurement'
 import EffortFields from './EffortFields.vue'
@@ -26,6 +26,8 @@ const props = defineProps({ initialPage: String })
 const page = ref(props.initialPage)
 const today = ref(dateKey(new Date()))
 const selected = ref(today.value)
+const monday = ref(mondayOf(today.value))
+const currentWeek = computed(()=>monday.value===mondayOf(today.value))
 const isDay = computed(()=>page.value==='day')
 const guiding = computed(()=>page.value==='start')
 const dialog = ref(''), modal = ref(null), toast = ref(''), error = ref('')
@@ -48,13 +50,24 @@ function show(name) {
 }
 function close() { if (!busy.value && !saving.value) dialog.value='' }
 watch(dialog, value => { if (!value) modal.value.close() })
-function openPage(section, day = today.value) {
+function selectDay(day) {
+  selected.value = day
+  monday.value = mondayOf(day)
+}
+function shiftWeek(offset) {
+  monday.value = addDays(monday.value,offset*7)
+}
+function movePeriod(offset) {
+  if (isDay.value) selectDay(addDays(selected.value,offset))
+  else shiftWeek(offset)
+}
+function openPage(section, day = selected.value) {
   page.value = section
-  if (isDay.value) selected.value = day
+  if (isDay.value) selectDay(day)
   rememberSection(section)
   window.scrollTo(0,0)
 }
-function go(section, day) {
+function go(section, day = today.value) {
   if (page.value !== section) {
     if (guiding.value) history.replaceState(null, '', '#'+section)
     else history.pushState(section === 'start' ? { fromPlan: true } : null, '', '#'+section)
@@ -75,7 +88,11 @@ window.addEventListener('pageshow', event => {
 })
 function updateDay() {
   const now = dateKey(new Date())
-  if (selected.value===today.value) selected.value = now
+  if (now===today.value) return
+  if (selected.value===today.value) {
+    if (currentWeek.value) monday.value = mondayOf(now)
+    selected.value = now
+  }
   today.value = now
 }
 setInterval(updateDay,30000)
@@ -93,7 +110,6 @@ const dateLabel = computed(()=> {
 })
 const goals = computed(()=>plan.value.goals.map(g=>automatic(g) ? {...g,value:resultAt(plan.value,g,today.value)} : g))
 const dueDate = g => nextCheck(plan.value,g,today.value)
-const dayProgress = computed(()=>tasks.value.filter(t=>!complete(t) && effortOn(t,selected.value)?.actual>0).length)
 const activeTasks = g => plan.value.tasks.filter(t=>t.goal===g.id && (!t.until||t.until>=today.value))
 const plannedTasks = g => activeTasks(g).filter(t=>t.start>today.value)
 const currentTasks = g => activeTasks(g).filter(t=>t.start<=today.value && (t.days.length || t.start===today.value))
@@ -103,19 +119,21 @@ const tasks = computed(()=>tasksFor(selected.value))
 const complete = t => isDone(t,selected.value)
 const remaining = computed(()=>tasks.value.filter(t=>!complete(t)))
 const finished = computed(()=>tasks.value.filter(complete))
-const done = computed(()=>finished.value.length)
-const monday = computed(()=>mondayOf(selected.value))
+const dayStatus = computed(()=>dayCompletion(tasks.value,selected.value))
 const week = computed(()=> weekdays.map((name,i)=>{
   const key = addDays(monday.value,i)
-  const list = tasksFor(key)
-  const count = list.filter(t=>isDone(t,key) || effortOn(t,key)?.actual>0).length
-  return {name,key,day:parseDay(key).getDate(),count,total:list.length,progress:percent(count,list.length)}
+  const {total, done, partial, progress} = key===selected.value ? dayStatus.value : dayCompletion(tasksFor(key),key)
+  const summary = total
+    ? progress+'% плана · Сделано '+done+' из '+total+(partial?' · В процессе '+partial:'')
+    : 'Нет запланированных действий'
+  const label = (key===today.value?'Сегодня, ':'')+formatDay(key)+' · '+summary
+  return {name,key,day:parseDay(key).getDate(),progress,label}
 }))
 const reports = computed(()=>goals.value
   .map(g=>weeklyGoal(plan.value,g,monday.value,today.value))
   .filter(r=>r.rows.length || plan.value.reviews[monday.value]?.checks?.[r.goal.id] || monday.value>=mondayOf(today.value)))
 const unreviewed = computed(()=>{
-  if (monday.value !== mondayOf(today.value)) return false
+  if (!currentWeek.value) return false
   const last = addDays(monday.value,-7)
   return goals.value.some(goal=>{
     const report = weeklyGoal(plan.value,goal,last,today.value)
@@ -367,15 +385,15 @@ function push(enabled) {
     <template v-else-if="!pending">
     <section class="hero" :class="{compact:!isDay}">
       <div v-if="page!=='goals'" class="date">
-        <button class="icon" title="Назад" @click="selected=addDays(selected,isDay?-1:-7)"><ChevronLeft/></button>
+        <button class="icon" title="Назад" @click="movePeriod(-1)"><ChevronLeft/></button>
         <label>{{isDay ? dateLabel : formatDay(monday)+' — '+formatDay(week[6].key)}}
-          <input type="date" aria-label="Выбрать дату" :value="selected" @change="e=>{if(e.target.value)selected=e.target.value}" @click="$event.target.showPicker?.()">
+          <input type="date" aria-label="Выбрать дату" :value="isDay ? selected : monday" @change="e=>{if(e.target.value)selectDay(e.target.value)}" @click="$event.target.showPicker?.()">
         </label>
-        <button class="icon" title="Вперёд" @click="selected=addDays(selected,isDay?1:7)"><ChevronRight/></button>
+        <button class="icon" title="Вперёд" @click="movePeriod(1)"><ChevronRight/></button>
       </div>
       <h1>{{title}}</h1>
       <template v-if="isDay">
-        <div class="day-status">Сделано · {{done}} <span v-if="dayProgress">В процессе · {{dayProgress}}</span></div>
+        <div class="day-status">Сделано · {{dayStatus.done}} <span v-if="dayStatus.partial">В процессе · {{dayStatus.partial}}</span></div>
       </template>
       <a v-else-if="page==='goals'" class="primary" href="/#start" @click.exact.prevent="go('start')"><Plus/>Новая цель</a>
     </section>
@@ -406,7 +424,7 @@ function push(enabled) {
         <div class="report-heading">
           <h2>{{monday>today?'План недели':'Итоги по целям'}}</h2>
         </div>
-        <button v-if="unreviewed" class="subtle return-week" @click="selected=addDays(selected,-7)">
+        <button v-if="unreviewed" class="subtle return-week" @click="shiftWeek(-1)">
           <ChevronLeft/>Разобрать прошлую неделю
         </button>
         <GoalChecks :reports="reports" @check="checkGoal" @review="openReview"/>
@@ -414,14 +432,15 @@ function push(enabled) {
       <aside>
         <section class="panel calendar">
           <div class="panel-title">
-            <h2>{{week.some(d=>d.key===today)?'Эта неделя':formatDay(monday)+' — '+formatDay(week[6].key)}}</h2>
+            <h2>{{currentWeek?'Эта неделя':formatDay(monday)+' — '+formatDay(week[6].key)}}</h2>
             <div class="arrows">
-              <button class="icon" title="Предыдущая неделя" @click="selected=addDays(selected,-7)"><ChevronLeft/></button>
-              <button class="icon" title="Следующая неделя" @click="selected=addDays(selected,7)"><ChevronRight/></button>
+              <button class="icon" title="Предыдущая неделя" @click="shiftWeek(-1)"><ChevronLeft/></button>
+              <button class="icon" title="Следующая неделя" @click="shiftWeek(1)"><ChevronRight/></button>
             </div>
           </div>
           <div class="week">
-            <button v-for="d in week" :key="d.key" :class="{chosen:d.key===selected}" @click="go('day',d.key)" :title="formatDay(d.key)+' · с отметками '+d.count+' из '+d.total">
+            <button v-for="d in week" :key="d.key" :aria-pressed="d.key===selected" :aria-current="d.key===today?'date':undefined"
+              @click="go('day',d.key)" :title="d.label" :aria-label="d.name+' '+d.label">
               {{d.name}}<span :style="{'--angle':d.progress+'%'}"><b>{{d.day}}</b></span>
             </button>
           </div>
@@ -436,8 +455,8 @@ function push(enabled) {
               <strong>{{g.title}}</strong>
               <small>{{automatic(g)?'Автоматически':dueDate(g)?'Следующий замер · '+formatDay(dueDate(g)):cadence(g)}}</small>
             </div>
-            <button v-if="week.some(d=>d.key===today)" class="all" @click="selected=addDays(selected,-7)">К прошлой неделе <ChevronLeft :size="16"/></button>
-            <button v-else class="all" @click="selected=today">К текущей неделе <ChevronRight :size="16"/></button>
+            <button v-if="currentWeek" class="all" @click="shiftWeek(-1)">К прошлой неделе <ChevronLeft :size="16"/></button>
+            <button v-else class="all" @click="monday=mondayOf(today)">К текущей неделе <ChevronRight :size="16"/></button>
           </section>
           <section class="panel notes">
             <h2>Заметки недели</h2>

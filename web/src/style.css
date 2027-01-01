@@ -97,12 +97,15 @@ h3{font-size:17px;font-weight:700}
 aside .panel{padding:21px 23px 24px}
 aside h2{font-size:19px;letter-spacing:-.5px}
 .arrows{gap:3px;margin:-3px -6px -3px 0}
-.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:17px -5px 0}
+.week{--ring:#168554;--today:#2468b7;display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:17px -5px 0}
+[data-theme=dark] .week{--ring:#58d899;--today:#8abfff}
 .week button{flex-direction:column;gap:9px;color:var(--muted);font-size:12px}
-.week span{border-radius:50%;display:grid;place-items:center;width:37px;aspect-ratio:1;background:conic-gradient(var(--accent) var(--angle),var(--track) 0)}
-.week b{border-radius:50%;display:grid;place-items:center;background:var(--paper);color:var(--ink);width:calc(100% - 4px);aspect-ratio:1;font-size:14px;font-weight:650}
-.week .chosen,.week button:hover{color:var(--accent)}
-.week .chosen b,.week .chosen span{color:white;background:var(--red)}
+.week span{border-radius:50%;display:grid;place-items:center;width:37px;aspect-ratio:1;background:conic-gradient(var(--ring) var(--angle),var(--track) 0)}
+.week b{border-radius:50%;display:grid;place-items:center;background:var(--paper);color:var(--ink);width:calc(100% - 6px);aspect-ratio:1;font-size:14px;font-weight:650}
+.week [aria-pressed=true],.week button:hover{color:var(--accent)}
+.week [aria-pressed=true] b{color:white;background:var(--red);box-shadow:inset 0 0 0 2px var(--paper)}
+.week [aria-current=date]{position:relative;color:var(--today);font-weight:800}
+.week [aria-current=date]::after{content:'';position:absolute;bottom:-10px;left:calc(50% - 3px);width:6px;height:6px;border-radius:50%;background:var(--today)}
 .all{color:var(--accent);font-size:13px;gap:4px}
 .tile{border-radius:13px;background:color-mix(in srgb,var(--color) 12%,var(--paper));color:var(--color);width:44px;height:44px;display:grid;place-items:center;flex:none}
 .tile svg{width:23px;height:23px}

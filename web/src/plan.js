@@ -27,9 +27,27 @@ export function effortOn(task, key) {
   return {actual, target, unit:task.effort.unit}
 }
 
-export function isDone(task, key) {
+function actionFraction(task, key) {
   const entry = effortOn(task,key)
-  return entry ? entry.actual >= entry.target : task.done.includes(key)
+  if (!entry) return task.done.includes(key) ? 1 : 0
+  return entry.actual >= entry.target ? 1 : entry.actual / entry.target
+}
+
+export const isDone = (task, key) => actionFraction(task,key) === 1
+
+// Each scheduled action owns one equal share of the day's ring.
+export function dayCompletion(tasks, key) {
+  const total = tasks.length
+  let done = 0, partial = 0, fractions = 0
+  for (const task of tasks) {
+    const fraction = actionFraction(task,key)
+    if (fraction === 1) done++
+    else if (fraction > 0) partial++
+    fractions += fraction
+  }
+  // Rounding must not hide a small start or close the ring prematurely.
+  const progress = !fractions ? 0 : done === total ? 100 : Math.min(99,Math.max(1,percent(fractions,total)))
+  return {total, done, partial, progress}
 }
 
 export function recordEffort(task, key, actual) {
