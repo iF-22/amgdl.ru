@@ -1,12 +1,6 @@
 <script setup>
-import { ref } from 'vue'
 import PlanNav from './PlanNav.vue'
-import { Sun, Moon, ArrowLeft, ArrowRight, BookOpen, Languages } from 'lucide-vue-next'
-const dark = ref(document.documentElement.dataset.theme==='dark')
-function toggle() {
-  dark.value=!dark.value
-  document.documentElement.dataset.theme=localStorage.theme=dark.value?'dark':'light'
-}
+import { ArrowRight, BookOpen, Languages } from 'lucide-vue-next'
 const terms = [
   ['True North','Долгосрочное направление развития','Помогает выбрать цель'],
   ['Hoshin Objective','Какого изменения вы хотите достичь','Цель'],
@@ -16,16 +10,7 @@ const terms = [
 ]
 </script>
 <template>
-  <header>
-    <div class="shell top">
-      <a class="brand" href="/#day"><img src="/mark.svg" alt="">Амигдала</a>
-      <PlanNav/>
-      <div class="tools">
-        <button class="icon" :title="dark?'Светлая тема':'Тёмная тема'" @click="toggle"><component :is="dark?Sun:Moon"/></button>
-        <a class="signin" href="/#day"><ArrowLeft :size="16"/>К плану</a>
-      </div>
-    </div>
-  </header>
+  <PlanNav page="help"/>
   <main class="shell">
     <section class="hero compact"><span>Хосин Канри</span><h1>О методике</h1></section>
     <article>
@@ -70,12 +55,11 @@ const terms = [
 </template>
 <style scoped>
 a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:8px;font-weight:650}
-a.brand{font-weight:800}
 p a{color:var(--accent)}
 a.primary{color:white}
 .hero span{font-size:15px;font-weight:700}
 h1{margin-bottom:0}
-article{max-width:850px;margin:36px auto 70px;font-size:16px;line-height:1.75}
+article{max-width:850px;margin:36px auto 0;font-size:16px;line-height:1.75}
 h2{font-size:26px;margin:34px 0 12px}
 p{margin:0 0 14px}
 .modes{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin:18px 0}

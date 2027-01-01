@@ -68,9 +68,11 @@ function useRemote() {
   remoteDraft.value = null
 }
 
-async function leave() {
-  if (props.guest || !goal.value.title || remoteDraft.value || await props.store(clone(state.value))) emit('leave')
+async function leave(section) {
+  if (props.saving) return
+  if (props.guest || !goal.value.title || remoteDraft.value || await props.store(clone(state.value))) emit('leave', section)
 }
+defineExpose({leave})
 
 function choose(sample) {
   if (sample.label === state.value.example) return
@@ -165,7 +167,7 @@ function next() {
     <form class="question" @submit.prevent="next">
       <div class="step-top">
         <span>Шаг {{step+1}} из {{steps.length}} · {{steps[step][0]}}</span>
-        <button type="button" :disabled="saving" @click="leave">{{count?'К плану':'Позже'}}<X :size="16"/></button>
+        <button type="button" :disabled="saving" @click="leave()">{{count?'К плану':'Позже'}}<X :size="16"/></button>
       </div>
       <div v-if="remoteDraft" role="alert" class="conflict">
         <p>На другом устройстве есть изменения в черновике. Какой вариант продолжить?</p>

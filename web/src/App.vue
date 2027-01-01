@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
-import { CircleHelp, Sun, Moon, Bell, UserRound, Plus, ChevronLeft, ChevronRight, X, Pencil, Trash2, ArrowRight, Repeat2, LogOut, Mail, CloudOff, Smartphone, ChevronDown, Share, SquarePlus } from 'lucide-vue-next'
+import { Bell, Plus, ChevronLeft, ChevronRight, X, Pencil, Trash2, ArrowRight, Repeat2, LogOut, Mail, CloudOff, Smartphone, ChevronDown, Share, SquarePlus } from 'lucide-vue-next'
 import { dateKey, parseDay, addDays, formatDay, weekdays, dayCompletion, occurs, icons, blank, goalProgress, effortOn, isDone, recordEffort } from './plan'
 import MeasurementFields from './MeasurementFields.vue'
 import { automatic, resultAt, cadence, nextCheck, defaultCheck, clash, duplicateMessage, matchesUnit, contributes } from './measurement'
@@ -16,12 +16,6 @@ import GoalChecks from './GoalChecks.vue'
 import { usePlan } from './usePlan'
 import { api, canPush, setPush } from './api'
 
-const dark = ref(document.documentElement.dataset.theme === 'dark')
-function toggleTheme() {
-  dark.value = !dark.value
-  document.documentElement.dataset.theme = localStorage.theme = dark.value ? 'dark' : 'light'
-  document.querySelector('meta[name=theme-color]').content = dark.value ? '#121923' : '#faf9f6'
-}
 const props = defineProps({ initialPage: String })
 const page = ref(props.initialPage)
 const today = ref(dateKey(new Date()))
@@ -83,8 +77,14 @@ function go(section, day = today.value) {
   }
   openPage(section, day)
 }
-function leaveGuide() {
-  if (history.state?.fromPlan) history.back()
+const guide = ref(null)
+function selectSection(section) {
+  if (guide.value) guide.value.leave(section)
+  else go(section)
+}
+function leaveGuide(section) {
+  if (section) go(section)
+  else if (history.state?.fromPlan) history.back()
   else go('day')
 }
 rememberSection(page.value)
@@ -374,23 +374,10 @@ function push(enabled) {
 </script>
 
 <template>
-  <header>
-    <div class="shell top">
-      <a class="brand" href="/#day" @click.exact.prevent="go('day')"><img src="/mark.svg" alt="">Амигдала</a>
-      <PlanNav v-if="!guiding" :page="page" @reselect="go"/>
-      <div class="tools">
-        <a class="icon help-link" href="/help/" title="О методике" aria-label="О методике" :target="guiding ? '_blank' : undefined" rel="noopener"><CircleHelp/></a>
-        <button class="icon" :title="dark?'Светлая тема':'Тёмная тема'" @click="toggleTheme"><component :is="dark?Sun:Moon"/></button>
-        <button v-if="!guiding && !pending" class="icon" title="Уведомления" :class="{dot:account?.reminder}" @click="openBell"><Bell/></button>
-        <span class="divider"></span>
-        <button v-if="account" class="avatar" :title="account.email" @click="login()">{{account.email[0].toUpperCase()}}</button>
-        <button v-else class="signin" @click="login()" :disabled="pending"><UserRound :size="17"/>Войти</button>
-      </div>
-    </div>
-  </header>
+  <PlanNav :page="page" :account="account" :pending="pending" @select="selectSection" @account="login()" @notifications="openBell"/>
   <main class="shell" :class="{planning:guiding}">
     <div v-if="offline" class="offline"><CloudOff :size="16"/> Нет связи с сервером. {{account?'Синхронизация приостановлена.':'Открыт локальный план.'}}</div>
-    <GoalGuide v-if="guiding && !pending" :key="owner" :count="goals.length" :today="today" :guest="!account"
+    <GoalGuide ref="guide" v-if="guiding && !pending" :key="owner" :count="goals.length" :today="today" :guest="!account"
       :goals="goals" :initial="readGuide()" :saving="saving" :store="storeStep" :finish="finishGuide" @leave="leaveGuide"/>
     <template v-else-if="!pending">
     <section class="hero" :class="{compact:!isDay}">
@@ -627,7 +614,7 @@ function push(enabled) {
             <li><Share aria-hidden="true"/><span>Откройте <b>amgdl.ru</b> в Safari и нажмите <b>«Поделиться»</b>. Кнопка может быть в меню страницы.</span></li>
             <li><SquarePlus aria-hidden="true"/><span>Выберите <b>«На экран „Домой“»</b>. Если есть переключатель «Открыть как веб-приложение», включите его. Нажмите <b>«Добавить»</b>.</span></li>
             <li><img src="/logo-192.png" alt=""><span>Запустите <b>Амигдалу</b> с экрана «Домой», перейдите к плану и войдите в аккаунт.</span></li>
-            <li><Bell aria-hidden="true"/><span>Нажмите на <b>колокольчик</b> и выберите время. Нажмите <b>«Включить уведомления»</b>, затем «Разрешить».</span></li>
+            <li><Bell aria-hidden="true"/><span>Откройте <b>«Ещё» → «Уведомления»</b> и выберите время. Нажмите <b>«Включить уведомления»</b>, затем «Разрешить».</span></li>
           </ol>
           <small>Для iOS и iPadOS 16.4 и новее.</small>
         </details>
