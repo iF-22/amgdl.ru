@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
-import { CircleHelp, Sun, Moon, Bell, UserRound, Plus, ChevronLeft, ChevronRight, X, Pencil, Trash2, ArrowRight, Repeat2, LogOut, Mail, CloudOff } from 'lucide-vue-next'
+import { CircleHelp, Sun, Moon, Bell, UserRound, Plus, ChevronLeft, ChevronRight, X, Pencil, Trash2, ArrowRight, Repeat2, LogOut, Mail, CloudOff, Smartphone, ChevronDown, Share, SquarePlus } from 'lucide-vue-next'
 import { dateKey, parseDay, addDays, formatDay, weekdays, dayCompletion, occurs, icons, blank, goalProgress, effortOn, isDone, recordEffort } from './plan'
 import MeasurementFields from './MeasurementFields.vue'
 import { automatic, resultAt, cadence, nextCheck, defaultCheck, clash, duplicateMessage, matchesUnit, contributes } from './measurement'
@@ -292,6 +292,7 @@ async function saveReview() {
 }
 const email = ref(''), code = ref(''), reminder = ref('09:00'), resend = ref(0)
 const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+const secureContext = window.isSecureContext
 let afterLogin = ''
 function login(next='') {
   afterLogin = next
@@ -599,8 +600,8 @@ function push(enabled) {
       </template>
       <form v-if="dialog==='push'" @submit.prevent="push(true)">
         <h2>Уведомления</h2>
-        <p>Ежедневное напоминание о плане на этом устройстве.</p>
         <template v-if="canPush">
+          <p>Ежедневное напоминание о плане на этом устройстве.</p>
           <label>Время напоминания<input type="time" required v-model="reminder"></label>
           <p>Часовой пояс — {{localZone}}</p>
           <button v-if="!account" class="primary" type="button" @click="login('push')">Войти и настроить</button>
@@ -609,7 +610,18 @@ function push(enabled) {
             <button type="button" v-if="account.reminder" @click="push(false)" :disabled="busy">Отключить на этом устройстве</button>
           </template>
         </template>
-        <p v-else>Push недоступны. Откройте сайт через HTTPS в браузере с поддержкой уведомлений. На iPhone и iPad добавьте сайт на экран «Домой» и запустите оттуда.</p>
+        <p v-else-if="!secureContext">Чтобы включить уведомления, откройте сайт через HTTPS.</p>
+        <p v-else>В этой вкладке уведомления недоступны.</p>
+        <details class="push-help">
+          <summary><Smartphone :size="18" aria-hidden="true"/>Настройка на iPhone и iPad<ChevronDown :size="17" aria-hidden="true"/></summary>
+          <ol role="list">
+            <li><Share aria-hidden="true"/><span>Откройте <b>amgdl.ru</b> в Safari и нажмите <b>«Поделиться»</b>. Кнопка может быть в меню страницы.</span></li>
+            <li><SquarePlus aria-hidden="true"/><span>Выберите <b>«На экран „Домой“»</b>. Если есть переключатель «Открыть как веб-приложение», включите его. Нажмите <b>«Добавить»</b>.</span></li>
+            <li><img src="/logo-192.png" alt=""><span>Запустите <b>Амигдалу</b> с экрана «Домой», перейдите к плану и войдите в аккаунт.</span></li>
+            <li><Bell aria-hidden="true"/><span>Нажмите на <b>колокольчик</b> и выберите время. Нажмите <b>«Включить уведомления»</b>, затем «Разрешить».</span></li>
+          </ol>
+          <small>Для iOS и iPadOS 16.4 и новее.</small>
+        </details>
       </form>
       <p class="danger" v-if="error" role="alert">{{error}}</p>
       <div v-if="toast" role="status">{{toast}}</div>
