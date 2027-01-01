@@ -304,6 +304,7 @@ async function saveReview() {
   if (await change(p=>p.reviews[monday.value]=copy(draft.value))) close()
 }
 const reminder = ref('09:00')
+const localZone = ref('')
 const access = ref('')
 const ticket = props.entry.startsWith('pair=') ? props.entry.slice(5) : ''
 const secureContext = window.isSecureContext
@@ -354,6 +355,11 @@ watch([pending,guiding,account,offline],()=>{
 function openBell() {
   exitDemo()
   reminder.value = account.value?.reminder || '09:00'
+  try {
+    localZone.value = Intl.DateTimeFormat().resolvedOptions().timeZone
+  } catch {
+    localZone.value = ''
+  }
   show('push')
 }
 async function action(callback) {
@@ -365,7 +371,7 @@ async function action(callback) {
 }
 function push(enabled) {
   action(async()=>{
-    await setPush(enabled,account.value, reminder.value)
+    await setPush(enabled,account.value,reminder.value,localZone.value)
     await refresh(true)
     show('')
     notify(enabled ? 'Напоминание настроено на '+reminder.value : 'Напоминания отключены')
@@ -591,10 +597,11 @@ function push(enabled) {
         <template v-if="canPush">
           <p>Ежедневное напоминание о плане на этом устройстве.</p>
           <label>Время напоминания<input type="time" required v-model="reminder"></label>
-          <p>Часовой пояс — {{localZone}}</p>
+          <p v-if="localZone">Часовой пояс — {{localZone}}</p>
+          <p v-else class="danger">Не удалось определить часовой пояс. Проверьте настройки даты и времени устройства и снова откройте «Уведомления».</p>
           <button v-if="!account" class="primary" type="button" @click="login('push')">Войти и настроить</button>
           <template v-else>
-            <button class="primary" :disabled="busy"><Bell/>{{account.reminder?'Сохранить время':'Включить уведомления'}}</button>
+            <button class="primary" :disabled="busy||!localZone"><Bell/>{{account.reminder?'Сохранить время':'Включить уведомления'}}</button>
             <button type="button" v-if="account.reminder" @click="push(false)" :disabled="busy">Отключить на этом устройстве</button>
           </template>
         </template>

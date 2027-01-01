@@ -79,6 +79,21 @@ test('demo stays local and hidden until explicitly opened',async({page})=>{
   expect(writes).toEqual([])
 })
 
+test('notifications read the device time zone whenever the dialog opens',async({page})=>{
+  await page.route('**/api/plan',route=>route.fulfill({json:{id:'test',revision:0,plan:null}}))
+  await page.goto(site+'/#day')
+  const zone = await page.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone)
+  await click(page,'Ещё')
+  await click(page,'Уведомления')
+  await expect(page.getByText('Часовой пояс — '+zone,{exact:true})).toBeVisible()
+  await click(page,'Закрыть')
+  await page.evaluate(()=>{ Intl.DateTimeFormat.prototype.resolvedOptions = ()=>({}) })
+  await click(page,'Ещё')
+  await click(page,'Уведомления')
+  await expect(page.getByText(/Не удалось определить часовой пояс/)).toBeVisible()
+  await expect(button(page,'Включить уведомления')).toBeDisabled()
+})
+
 test('discoverable passkey, real plan, isolated demo and recovery',async({page,browser})=>{
   const code=await register(page)
   await createGoal(page)

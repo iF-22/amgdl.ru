@@ -16,7 +16,7 @@ export async function api(path, body, method = body ? 'POST' : 'GET') {
 
 export const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
-export async function setPush(enabled, account, time) {
+export async function setPush(enabled, account, time, zone) {
   if (!enabled) {
     await api('reminder',{ endpoint:null },'PUT')
     if (canPush) {
@@ -33,6 +33,5 @@ export async function setPush(enabled, account, time) {
   const existing = await reg.pushManager.getSubscription()
   if (!account.reminder && existing) await existing.unsubscribe()
   const sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:account.publicKey })
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   await api('reminder',{endpoint:sub.endpoint, time, zone},'PUT')
 }
