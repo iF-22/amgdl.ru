@@ -1,0 +1,10 @@
+name: amgdl
+services:
+  app:
+    image: ${APP_IMAGE:-amgdl:local}
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:8080"
+    logging:
+      driver: local
