@@ -8,3 +8,14 @@ services:
       - "${HTTP_PORT:-80}:8080"
     logging:
       driver: local
+    volumes:
+      - app_data:/app/data
+    environment:
+      Mail__Host: ${SMTP_HOST:-}
+      Mail__Port: ${SMTP_PORT:-587}
+      Mail__From: ${SMTP_FROM:-}
+      Mail__User: ${SMTP_USER:-}
+      Mail__Password: ${SMTP_PASSWORD:-}
+
+volumes:
+  app_data:
