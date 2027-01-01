@@ -54,6 +54,15 @@ function selectDay(day) {
   selected.value = day
   monday.value = mondayOf(day)
 }
+async function pickCalendarDay(day, button) {
+  if (!isDay.value) return go('day', day)
+  // On mobile both task lists sit above the calendar and can change height.
+  const top = button.getBoundingClientRect().top
+  selectDay(day)
+  await nextTick()
+  const shift = button.getBoundingClientRect().top - top
+  if (shift) window.scrollBy(0, shift)
+}
 function shiftWeek(offset) {
   monday.value = addDays(monday.value,offset*7)
 }
@@ -441,7 +450,7 @@ function push(enabled) {
           </div>
           <div class="week">
             <button v-for="d in week" :key="d.key" :aria-pressed="d.key===selected" :aria-current="d.key===today?'date':undefined"
-              @click="go('day',d.key)" :title="d.label" :aria-label="d.name+' '+d.label">
+              @click="pickCalendarDay(d.key, $event.currentTarget)" :title="d.label" :aria-label="d.name+' '+d.label">
               {{d.name}}<span :style="{'--angle':d.progress+'%'}"><b>{{d.day}}</b></span>
             </button>
           </div>
