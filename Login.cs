@@ -18,7 +18,8 @@ sealed class Login(IConfiguration config, IWebHostEnvironment env, Database db, 
             return Results.BadRequest("Проверьте адрес почты.");
 
         var console = env.IsDevelopment() && config.GetValue<bool>("Mail:Console");
-        if (!console && (string.IsNullOrWhiteSpace(config["Mail:Host"]) || !MailAddress.TryCreate(config["Mail:From"], out _)))
+        var localPostfix = config.GetValue<bool>("Mail:LocalPostfix");
+        if (!console && ((!localPostfix && string.IsNullOrWhiteSpace(config["Mail:Host"])) || !MailAddress.TryCreate(config["Mail:From"], out _)))
             return Results.Json("Отправка писем ещё не настроена.", statusCode:503);
 
         var now = DateTimeOffset.UtcNow;
@@ -40,8 +41,11 @@ sealed class Login(IConfiguration config, IWebHostEnvironment env, Database db, 
         }
         try
         {
-            using var smtp = new SmtpClient(config["Mail:Host"],config.GetValue("Mail:Port",587)) { EnableSsl = true };
-            if (!string.IsNullOrEmpty(config["Mail:User"]))
+            // The sidecar only listens on loopback in this container's network namespace.
+            using var smtp = localPostfix
+                ? new SmtpClient("127.0.0.1", 25)
+                : new SmtpClient(config["Mail:Host"], config.GetValue("Mail:Port",587)) { EnableSsl = true };
+            if (!localPostfix && !string.IsNullOrEmpty(config["Mail:User"]))
                 smtp.Credentials = new NetworkCredential(config["Mail:User"],config["Mail:Password"]);
             using var message = new MailMessage(config["Mail:From"]!,email,"Код для входа в Amgdl",
                 $"Ваш код — {challenge.Code}. Он действует 10 минут. Никому его не сообщайте. Если вы не запрашивали код, проигнорируйте письмо.");

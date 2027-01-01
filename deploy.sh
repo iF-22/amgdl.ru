@@ -27,7 +27,7 @@ fi
 
 repo=https://github.com/iF-22/amgdl.ru.git
 state=/opt/amgdl
-unset APP_IMAGE HTTP_PORT HTTPS_PORT COMPOSE_FILE
+unset APP_IMAGE SMTP_IMAGE HTTP_PORT HTTPS_PORT COMPOSE_FILE
 mkdir -p "$state"
 exec 9>"$state/deploy.lock"
 flock -n 9 || { echo "Уже идёт деплой." >&2; exit 1; }
@@ -44,10 +44,14 @@ fi
 
 release=$(mktemp -d "$state/release.XXXXXXXX")
 image=
+smtp_image=
 cleanup() {
     if [[ $(readlink -f "$state/current") != "$release" ]]; then
         if [[ -n "$image" ]]; then
             docker image rm "$image" >/dev/null 2>&1 || true
+        fi
+        if [[ -n "$smtp_image" ]]; then
+            docker image rm "$smtp_image" >/dev/null 2>&1 || true
         fi
         rm -rf -- "$release"
     fi
@@ -58,9 +62,11 @@ git clone --depth 1 --branch main --single-branch "$repo" "$release/src"
 cd "$release/src"
 revision=$(git rev-parse HEAD)
 image="amgdl:$revision-${release##*.}"
+smtp_image="amgdl-smtp:$revision-${release##*.}"
 docker build --pull --label "org.opencontainers.image.revision=$revision" -t "$image" .
+docker build --pull --label "org.opencontainers.image.revision=$revision" -t "$smtp_image" ./smtp
 cp compose.yaml deploy.sh "$release/"
-printf 'APP_IMAGE=%s\n' "$image" > "$release/.env"
+printf 'APP_IMAGE=%s\nSMTP_IMAGE=%s\n' "$image" "$smtp_image" > "$release/.env"
 if $tls; then
     cp compose.https.yaml "$release/compose.override.yaml"
     cp Caddyfile "$release/"
@@ -128,7 +134,11 @@ echo "Запущен amgdl.ru, коммит $revision"
 for old in "$state"/release.????????; do
     [[ -f "$old/.env" && "$old" != "$release" && "$old" != "$previous" ]] || continue
     old_image=$(sed -n 's/^APP_IMAGE=//p' "$old/.env")
+    old_smtp=$(sed -n 's/^SMTP_IMAGE=//p' "$old/.env")
     if [[ $old_image =~ ^amgdl:[0-9a-f]{40}-[a-zA-Z0-9]{8}$ ]]; then
+        if [[ $old_smtp =~ ^amgdl-smtp:[0-9a-f]{40}-[a-zA-Z0-9]{8}$ ]]; then
+            docker image rm "$old_smtp" >/dev/null || continue
+        fi
         docker image rm "$old_image" >/dev/null || continue
         rm -rf -- "$old"
     fi
