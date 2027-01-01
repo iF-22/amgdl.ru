@@ -16,3 +16,8 @@ README.md
 **/node_modules
 wwwroot
 data
+
+web/test-results
+web/playwright-report
+web/e2e
+web/test

@@ -1,6 +1,6 @@
 export async function api(path, body, method = body ? 'POST' : 'GET') {
   const response = await fetch('/api/'+path, {
-    method,
+    method, signal:AbortSignal.timeout(15000),
     headers: body && {'Content-Type':'application/json'},
     body: body && JSON.stringify(body)
   })
@@ -8,6 +8,7 @@ export async function api(path, body, method = body ? 'POST' : 'GET') {
   if (response.ok) return data
   const error = new Error(typeof data === 'string' ? data :
     response.status === 413 ? 'План слишком большой. Сократите старые записи.' :
+    response.status === 429 ? 'Слишком много попыток. Подождите минуту.' :
     response.status === 401 ? 'Войдите в аккаунт заново.' : 'Сервер недоступен. Повторите попытку.')
   error.status = response.status
   throw error

@@ -1,10 +1,10 @@
 <script setup>
 import { ref, watch } from 'vue'
-import { Sun, Target, ChartNoAxesColumn, Ellipsis, UserRound, Bell, Moon, CircleHelp, ChevronRight, Plus, ArrowUp } from 'lucide-vue-next'
+import { Sun, Target, ChartNoAxesColumn, Ellipsis, BookOpen, UserRound, Bell, Moon, CircleHelp, ChevronRight, Plus, ArrowUp } from 'lucide-vue-next'
 import { sections } from './navigation'
 
-const props = defineProps({ page: String, account: Object, pending: Boolean })
-const emit = defineEmits(['select', 'account', 'notifications'])
+const props = defineProps({ page: String, account: Object, pending: Boolean, demo:Boolean })
+const emit = defineEmits(['select', 'account', 'notifications', 'demo'])
 const icons = { day: Sun, goals: Target, results: ChartNoAxesColumn }
 const expanded = ref(false)
 const trigger = ref(null)
@@ -49,13 +49,20 @@ watch(() => props.page, () => { expanded.value = false })
       <div v-show="expanded" id="extras" class="extras">
         <template v-if="page!=='help'">
           <button :disabled="pending" @click="setExpanded(false); $emit('account')">
-            <UserRound/><span>{{account ? 'Мой аккаунт' : 'Войти'}}<small v-if="account">{{account.email}}</small></span><ChevronRight/>
+            <UserRound/><span>{{account ? 'Мой аккаунт' : 'Войти'}}</span><ChevronRight/>
           </button>
-          <button :disabled="pending" @click="setExpanded(false); $emit('notifications')">
+          <button :disabled="pending" @click="setExpanded(false); $emit('demo')">
+            <BookOpen/>{{demo?'Выйти из демо':'Попробовать на примере'}}<ChevronRight/>
+          </button>
+          <button v-if="!demo" :disabled="pending" @click="setExpanded(false); $emit('notifications')">
             <Bell/>Уведомления<small v-if="account?.reminder">{{account.reminder}}</small><ChevronRight/>
           </button>
         </template>
-        <a v-else href="/#start" @click="setExpanded(false)"><Plus/>Создать цель<ChevronRight/></a>
+        <template v-else>
+          <a href="/#start" @click="setExpanded(false)"><Plus/>Создать цель<ChevronRight/></a>
+          <a href="/#login" @click="setExpanded(false)"><UserRound/>Войти<ChevronRight/></a>
+          <a href="/#demo" @click="setExpanded(false)"><BookOpen/>Попробовать на примере<ChevronRight/></a>
+        </template>
         <button role="switch" :aria-checked="dark" @click="toggleTheme">
           <Moon/>Тёмная тема<span class="switch"></span>
         </button>

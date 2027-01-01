@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 sealed class Database
 {
@@ -11,20 +12,35 @@ sealed class Database
     {
         Folder = Directory.CreateDirectory(config["DataDir"] ?? "data").FullName;
         connectionString = new SqliteConnectionStringBuilder {
-            DataSource = Path.Combine(Folder, "amgdl.db"), ForeignKeys = true
+            DataSource = Path.Combine(Folder, "planner.db"), ForeignKeys = true
         }.ToString();
         using var db = Open();
         using var schema = db.Query("""
             CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE,
+                id TEXT PRIMARY KEY, recovery TEXT NOT NULL UNIQUE,
                 plan TEXT, revision INTEGER NOT NULL DEFAULT 0
             );
+            CREATE TABLE IF NOT EXISTS passkeys (
+                id BLOB PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                public_key BLOB NOT NULL, counter INTEGER NOT NULL,
+                device TEXT NOT NULL, created INTEGER NOT NULL DEFAULT (unixepoch())
+            );
+            CREATE INDEX IF NOT EXISTS keys_owner ON passkeys(user_id);
             CREATE TABLE IF NOT EXISTS sessions (
-                token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
-                expires INTEGER NOT NULL,
+                token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                id TEXT NOT NULL UNIQUE, device TEXT NOT NULL, created INTEGER NOT NULL DEFAULT (unixepoch()),
+                expires INTEGER NOT NULL, can_enroll_until INTEGER NOT NULL,
                 endpoint TEXT UNIQUE, reminder TEXT, zone TEXT, sent TEXT
             );
+            CREATE INDEX IF NOT EXISTS sessions_owner ON sessions(user_id);
             CREATE INDEX IF NOT EXISTS expires_idx ON sessions(expires);
+            CREATE TABLE IF NOT EXISTS pairing (
+                ticket TEXT PRIMARY KEY, browser TEXT NOT NULL UNIQUE, code TEXT NOT NULL,
+                device TEXT NOT NULL, expires INTEGER NOT NULL,
+                approved_by BLOB REFERENCES passkeys(id) ON DELETE CASCADE,
+                enroll INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS pairing_expiry ON pairing(expires);
             """);
         schema.ExecuteNonQuery();
     }
@@ -37,39 +53,59 @@ sealed class Database
     }
 
     public const string Cookie = "amgdl_session";
-    public static string Token(HttpContext context) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(context.Request.Cookies[Cookie] ?? "")));
+    public static string RandomId() => Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+    public static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    public static string Token(HttpContext context) => Hash(context.Request.Cookies[Cookie] ?? "");
 
-    public void SignIn(HttpContext context, string email, bool development)
+    public static string Device(HttpContext context)
     {
-        using var db = Open();
-        var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var expires = DateTimeOffset.UtcNow.AddDays(90);
-        using var login = db.Query("""
-            INSERT OR IGNORE INTO users(email) VALUES ($email);
-            DELETE FROM sessions WHERE token=$old OR expires<=unixepoch();
-            INSERT INTO sessions(token,user_id,expires) SELECT $token,id,$expires FROM users WHERE email=$email;
-            """, ("$email",email), ("$old", Token(context)), ("$expires",expires.ToUnixTimeSeconds()),
-            ("$token", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(secret)))));
-        login.ExecuteNonQuery();
-        context.Response.Cookies.Append(Cookie, secret, new CookieOptions {
-            HttpOnly = true, Secure = !development || context.Request.IsHttps,
-            SameSite = SameSiteMode.Lax, Expires = expires, Path = "/"
-        });
+        var ua = context.Request.Headers.UserAgent.ToString();
+        var os = ua.Contains("iPhone") ? "iPhone" : ua.Contains("iPad") ? "iPad" :
+            ua.Contains("Android") ? "Android" : ua.Contains("Windows") ? "Windows" :
+            ua.Contains("Macintosh") ? "macOS" : ua.Contains("Linux") ? "Linux" : "Устройство";
+        var browser = ua.Contains("Edg") ? "Edge" : ua.Contains("Firefox") || ua.Contains("FxiOS") ? "Firefox" :
+            ua.Contains("Chrome") || ua.Contains("CriOS") ? "Chrome" : ua.Contains("Safari") ? "Safari" : "Браузер";
+        return $"{browser} · {os}";
     }
 
-    public IResult GetPlan(HttpContext context, long? since, string publicKey)
+    public static CookieOptions Options(HttpContext ctx, TimeSpan lifetime) => new() {
+        HttpOnly = true, Secure = ctx.Request.Host.Host != "localhost" || ctx.Request.IsHttps,
+        SameSite = SameSiteMode.Lax, MaxAge = lifetime, Path = "/"
+    };
+
+    public static string? Owner(SqliteConnection db, HttpContext ctx, SqliteTransaction? tx = null)
+    {
+        using var find = db.Query("SELECT user_id FROM sessions WHERE token=$t AND expires>unixepoch()", ("$t",Token(ctx)));
+        find.Transaction = tx;
+        return find.ExecuteScalar() as string;
+    }
+
+    public static void SignIn(SqliteTransaction tx, HttpContext ctx, string user, bool enroll)
+    {
+        var secret = RandomId();
+        var duration = TimeSpan.FromDays(90);
+        using var login = tx.Query("""
+            DELETE FROM sessions WHERE token=$old OR expires<=unixepoch();
+            INSERT INTO sessions(token,user_id,id,device,expires,can_enroll_until)
+            VALUES ($token,$user,$id,$device,unixepoch()+$duration,unixepoch()+$window);
+            """, ("$user",user), ("$old", Token(ctx)), ("$token",Hash(secret)), ("$id",RandomId()),
+            ("$device",Device(ctx)), ("$duration",(long)duration.TotalSeconds), ("$window",enroll ? 300 : 0));
+        login.ExecuteNonQuery();
+        ctx.Response.Cookies.Append(Cookie,secret,Options(ctx,duration));
+    }
+
+    public IResult GetPlan(HttpContext context, long? since, string? owner, string publicKey)
     {
         using var db = Open();
         using var query = db.Query("""
-            SELECT email,revision,CASE WHEN revision != $since THEN plan END,reminder,zone
-            FROM sessions JOIN users ON user_id=id WHERE token=$token AND expires>unixepoch()
-            """, ("$token", Token(context)), ("$since",since ?? -1));
+            SELECT user_id,revision,plan,reminder,zone FROM sessions JOIN users ON user_id=users.id
+            WHERE token=$token AND expires>unixepoch()
+            """, ("$token", Token(context)));
         using var row = query.ExecuteReader();
         if (!row.Read()) return Results.Unauthorized();
-        if (row.GetInt64(1) == since) return Results.NoContent();
+        if (row.GetString(0)==owner && row.GetInt64(1)==since) return Results.NoContent();
         return Results.Ok(new {
-            email = row.GetString(0), revision = row.GetInt64(1),
+            id = row.GetString(0), revision = row.GetInt64(1),
             plan = row.IsDBNull(2) ? null : row.GetString(2),
             reminder = row.IsDBNull(3) ? null : row.GetString(3),
             zone = row.IsDBNull(4) ? null : row.GetString(4),
@@ -79,17 +115,20 @@ sealed class Database
 
     public IResult SavePlan(HttpContext context, PlanUpdate input)
     {
-        if (input.Plan.ValueKind != System.Text.Json.JsonValueKind.Object ||
-            !input.Plan.TryGetProperty("goals",out var goals) || goals.ValueKind != System.Text.Json.JsonValueKind.Array ||
-            !input.Plan.TryGetProperty("tasks",out var tasks) || tasks.ValueKind != System.Text.Json.JsonValueKind.Array)
-            return Results.BadRequest();
+        if (input.Plan.ValueKind != JsonValueKind.Object ||
+            !input.Plan.TryGetProperty("goals",out var goals) || goals.ValueKind != JsonValueKind.Array ||
+            !input.Plan.TryGetProperty("tasks",out var tasks) || tasks.ValueKind != JsonValueKind.Array ||
+            !input.Plan.TryGetProperty("reviews",out var reviews) || reviews.ValueKind != JsonValueKind.Object ||
+            goals.EnumerateArray().Any(g=>g.ValueKind!=JsonValueKind.Object || g.TryGetProperty("example",out _)))
+            return Results.BadRequest("Проверьте данные плана.");
         using var db = Open();
         using var query = db.Query("""
             UPDATE users SET plan=$plan,revision=revision+1
-            WHERE email=$email AND id=(SELECT user_id FROM sessions WHERE token=$token AND expires>unixepoch())
+            WHERE id=$owner AND id=(SELECT user_id FROM sessions WHERE token=$token AND expires>unixepoch())
             AND revision=$rev
-            """, ("$plan",input.Plan.GetRawText()), ("$email",input.Email), ("$rev",input.Revision), ("$token",Token(context)));
-        return query.ExecuteNonQuery() == 1 ? Results.Ok() : Results.Conflict();
+            """, ("$plan",input.Plan.GetRawText()), ("$owner",input.Owner), ("$rev",input.Revision), ("$token",Token(context)));
+        if (query.ExecuteNonQuery() == 1) return Results.Ok();
+        return Owner(db,context)==input.Owner ? Results.Conflict() : Results.Unauthorized();
     }
 
     public IResult Logout(HttpContext context)
@@ -102,10 +141,17 @@ sealed class Database
     }
 }
 
-record PlanUpdate(long Revision, string Email, System.Text.Json.JsonElement Plan);
+record PlanUpdate(long Revision, string Owner, JsonElement Plan);
 
 static class Sql
 {
+    public static SqliteCommand Query(this SqliteTransaction tx, string sql, params (string Key,object? Value)[] args)
+    {
+        var cmd = tx.Connection!.Query(sql,args);
+        cmd.Transaction = tx;
+        return cmd;
+    }
+
     public static SqliteCommand Query(this SqliteConnection db, string sql, params (string Key,object? Value)[] args)
     {
         var cmd = db.CreateCommand();

@@ -11,28 +11,7 @@ services:
     volumes:
       - app_data:/app/data
     environment:
-      Mail__LocalPostfix: "true"
-      Mail__From: ${SMTP_FROM:-}
-  smtp:
-    image: ${SMTP_IMAGE:-amgdl-smtp:local}
-    build: ./smtp
-    network_mode: service:app
-    restart: unless-stopped
-    mem_limit: 80m
-    pids_limit: 48
-    tmpfs:
-      - /run:size=2m,mode=0755
-    logging:
-      driver: local
-      options:
-        max-size: "1m"
-        max-file: "2"
-    environment:
-      SMTP_FROM: ${SMTP_FROM:-}
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      WebOrigin: ${WEB_ORIGIN:-https://amgdl.ru}
 
 volumes:
   app_data:

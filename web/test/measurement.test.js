@@ -1,20 +1,32 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { starterPlan } from '../src/guide.js'
-import { recordEffort, occurs, isDone, addDays } from '../src/plan.js'
+import { demoPlan, examples, appendGuide, newGuide } from '../src/guide.js'
+import { blank, recordEffort, occurs, isDone, addDays } from '../src/plan.js'
 import { resultAt, clash, checkOnOrAfter, nextCheck } from '../src/measurement.js'
 import { weeklyGoal, applyReview, initialCheck, saveMeasurement } from '../src/review.js'
 
 const today = '2027-01-04'
 function fixture() {
   let n=0
-  const plan=starterPlan(today,()=>String(++n))
+  const plan=blank()
+  for (const sample of examples) appendGuide(plan,newGuide(today,sample.icon,sample),today,()=>String(++n))
   const [english,book]=plan.goals
   const [practice,read]=plan.tasks
   return {plan,english,book,practice,read}
 }
 
-test('two editable starter goals have distinct methods and no recorded activity',()=>{
+test('the local demo starts with a single book and no other activity',()=>{
+  let n=0
+  const demo = demoPlan(today,()=>String(++n))
+  assert.equal(demo.goals.length,1)
+  assert.equal(demo.goals[0].example,true)
+  assert.equal(demo.goals[0].unit,'страниц')
+  assert.equal(demo.tasks.length,1)
+  assert.equal(demo.tasks[0].goal,demo.goals[0].id)
+  assert.deepEqual(blank(),{goals:[],tasks:[],reviews:{}})
+})
+
+test('two goal templates have distinct methods and no recorded activity',()=>{
   const {plan,english,book,practice,read}=fixture()
   assert.equal(plan.goals.length,2)
   assert.equal(plan.tasks.length,2)

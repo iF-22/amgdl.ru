@@ -1,0 +1,334 @@
+<script setup>
+import { ref, onMounted, onUnmounted } from 'vue'
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
+import { QrcodeSvg } from 'qrcode.vue'
+import { Bell, Copy, Download, Fingerprint, KeyRound, LogOut, MonitorSmartphone, QrCode, ShieldCheck, Trash2 } from 'lucide-vue-next'
+import { api } from './api'
+
+const props = defineProps({initial:String, ticket:String, unsent:Boolean})
+const emit = defineEmits(['signedIn','dismiss','notifications','lock'])
+const view = ref(props.initial)
+const busy = ref(false)
+const error = ref('')
+const details = ref(null)
+const savedCode = ref('')
+const input = ref('')
+const copied = ref(false)
+const pairing = ref(null)
+const matches = ref(false)
+const enroll = ref(false)
+const target = ref(null)
+const site = location.origin
+let timer, disposed=false, registered=false
+const date = value=>new Date(value*1000).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})
+const messages = {
+  renew:['Обновить код восстановления?', 'Прежний код перестанет действовать. Сохраните новый код после подтверждения.', 'Создать новый код'],
+  remove:['Удалить ключ доступа?', 'Вход с этим ключом станет невозможен на всех устройствах, где он сохранён. Другие ключи и открытые сеансы останутся.', 'Удалить ключ'],
+  delete:['Удалить аккаунт?', 'Все цели, действия, итоги, ключи и сеансы будут удалены без возможности восстановления.', 'Удалить навсегда']
+}
+function open(name) {
+  clearTimeout(timer)
+  view.value=name
+  error.value=''
+}
+async function run(fn) {
+  if (busy.value) return
+  busy.value=true
+  emit('lock',true)
+  error.value=''
+  try { await fn() }
+  catch(e) {
+    if (e.status || e.constructor===Error) error.value=e.message
+    else if (e.name==='InvalidStateError') error.value='Этот ключ уже добавлен. Выберите другой менеджер ключей.'
+    else if (e.name==='NotAllowedError' || e.name==='AbortError') error.value='Подтверждение отменено или ключ недоступен.'
+    else error.value='Не удалось выполнить действие. Проверьте соединение и повторите.'
+  } finally {
+    busy.value=false
+    emit('lock',view.value==='code' || view.value==='linked')
+  }
+}
+async function passkey(action,extra={}) {
+  if (!window.isSecureContext || !window.PublicKeyCredential)
+    throw new Error('Для ключей доступа откройте сайт через HTTPS в современном браузере.')
+  const optionsJSON=await api('auth/begin',{action,...extra})
+  const response=optionsJSON.user
+    ? await startRegistration({optionsJSON})
+    : await startAuthentication({optionsJSON})
+  return api('auth/finish',response)
+}
+function showCode(code) {
+  savedCode.value=code
+  copied.value=false
+  open('code')
+}
+function enter(action) {
+  run(async()=>{
+    const result=await passkey(action,action==='recover'?{code:input.value}:{})
+    input.value=''
+    registered=action==='register'
+    if (result?.code) showCode(result.code)
+    else emit('signedIn')
+  })
+}
+function continueAfterCode() {
+  savedCode.value=''
+  emit('lock',false)
+  if (props.initial==='account') open('account')
+  else emit('signedIn',registered)
+}
+async function copyCode() {
+  try {
+    await navigator.clipboard.writeText(savedCode.value)
+    copied.value=true
+  } catch { error.value='Выделите код и скопируйте вручную.' }
+}
+async function loadAccount() {
+  details.value=await api('account')
+  open('account')
+}
+function addKey() {
+  run(async()=>{
+    if (!details.value.canEnroll) {
+      await passkey('authorize')
+      details.value.canEnroll=true
+      open('add')
+      return
+    }
+    try { await passkey('add') }
+    catch (e) {
+      if (e.status===403) details.value.canEnroll=false
+      throw e
+    }
+    await loadAccount()
+  })
+}
+function manage() {
+  run(async()=>{
+    const result=await passkey(view.value,{keyId:target.value?.id})
+    if (view.value==='renew') showCode(result.code)
+    else if (view.value==='delete') returnHome()
+    else await loadAccount()
+  })
+}
+function revoke(id) {
+  run(async()=>{
+    await api('revoke',{id})
+    await loadAccount()
+  })
+}
+function returnHome() {
+  history.replaceState(null,'','/#day')
+  location.reload()
+}
+function logout() {
+  run(async()=>{
+    await api('logout',{})
+    returnHome()
+  })
+}
+
+function addLinkedKey() {
+  run(async()=>{
+    await passkey('add')
+    emit('signedIn')
+  })
+}
+function qr() {
+  run(async()=>{
+    pairing.value=await api('auth/qr',{})
+    open('qr')
+    timer=setTimeout(poll,1200)
+  })
+}
+async function poll() {
+  const ticketId=pairing.value.ticket
+  try {
+    const result=await api('poll',{ticketId})
+    if (disposed || view.value!=='qr') return
+    if (result) {
+      if (result.enroll) {
+        open('linked')
+        emit('lock',true)
+      } else emit('signedIn')
+      return
+    }
+    error.value=''
+  } catch (e) {
+    if (disposed || view.value!=='qr') return
+    if (e.status===410) return open('expired')
+    error.value='Нет связи. Повторяем проверку…'
+  }
+  timer=setTimeout(poll,1500)
+}
+function cancelQr() {
+  if (view.value==='qr') api('auth/deny',{ticketId:pairing.value.ticket}).catch(()=>{})
+  open('login')
+}
+function approve() {
+  run(async()=>{
+    await passkey('pair',{ticket:props.ticket,enroll:enroll.value})
+    open('approved')
+  })
+}
+function deny() {
+  run(async()=>{
+    await api('auth/deny',{ticketId:props.ticket})
+    emit('lock',false)
+    emit('dismiss')
+  })
+}
+onMounted(()=>{
+  if (view.value==='account') run(loadAccount)
+  if (view.value==='approve') run(async()=>{
+    pairing.value=await api('auth/inspect',{ticketId:props.ticket})
+  })
+})
+onUnmounted(()=>{
+  disposed=true
+  clearTimeout(timer)
+  if (view.value==='qr') cancelQr()
+})
+</script>
+
+<template>
+  <div class="access" :aria-busy="busy">
+    <template v-if="view==='register'">
+      <Fingerprint class="badge"/>
+      <h2>Создайте ключ доступа</h2>
+      <p>Подтверждайте вход лицом, отпечатком пальца или PIN-кодом устройства. Ваши цели будут доступны на всех устройствах.</p>
+      <button class="primary" :disabled="busy" @click="enter('register')"><KeyRound/>Создать ключ доступа</button>
+      <button :disabled="busy" @click="open('login')">Уже есть аккаунт? Войти</button>
+    </template>
+    <template v-else-if="view==='login'">
+      <h2>Войти в Амигдалу</h2>
+      <button class="primary" :disabled="busy" @click="enter('login')"><Fingerprint/>Войти с ключом доступа</button>
+      <button class="subtle" :disabled="busy" @click="qr"><QrCode/>Войти по QR-коду</button>
+      <button :disabled="busy" @click="open('recover')">Восстановить доступ</button>
+      <button class="muted" :disabled="busy" @click="open('register')">Создать аккаунт</button>
+    </template>
+    <template v-else-if="view==='recover'">
+      <h2>Восстановить доступ</h2>
+      <p>Введите код и создайте новый ключ. Прежние ключи и код перестанут действовать, остальные сеансы завершатся. Цели сохранятся.</p>
+      <form @submit.prevent="enter('recover')">
+        <label>Код восстановления<input v-model.trim="input" required autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="60" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label>
+        <button class="primary" :disabled="busy || !input">Создать новый ключ</button>
+      </form>
+      <button :disabled="busy" @click="input='';open('login')">Назад</button>
+    </template>
+    <template v-else-if="view==='code'">
+      <ShieldCheck class="badge"/>
+      <h2>Сохраните код восстановления</h2>
+      <p>Он понадобится, если вы потеряете все ключи. Без ключей и кода восстановить доступ не получится.</p>
+      <code class="secret">{{savedCode}}</code>
+      <div class="tools">
+        <button class="subtle" @click="copyCode"><Copy/>{{copied?'Скопировано':'Скопировать'}}</button>
+        <a class="subtle" download="amgdl-recovery.txt" :href="'data:text/plain;charset=utf-8,'+encodeURIComponent('amgdl.ru\n'+savedCode+'\n')"><Download/>Скачать</a>
+      </div>
+      <p>Код показывается один раз. Храните его отдельно от устройства и никому не передавайте.</p>
+      <button class="primary" @click="continueAfterCode">Продолжить</button>
+    </template>
+    <template v-else-if="view==='qr'">
+      <h2>Вход по QR-коду</h2>
+      <p>Наведите камеру телефона с ключом доступа на QR-код. Он действует одну минуту.</p>
+      <QrcodeSvg class="qr" :value="site+'/#pair='+pairing.ticket" :size="220" :margin="4" level="M" role="img" aria-label="QR-код для входа"/>
+      <span class="digits">{{pairing.code}}</span>
+      <p>Сверьте цифры на обоих экранах и подтвердите вход на телефоне. Не пересылайте QR-код.</p>
+      <button @click="cancelQr">Отмена</button>
+    </template>
+    <template v-else-if="view==='expired'">
+      <h2>QR-код недействителен</h2>
+      <p>Время вышло или запрос отклонён.</p>
+      <button class="primary" :disabled="busy" @click="qr">Показать новый QR-код</button>
+      <button :disabled="busy" @click="open('login')">Назад</button>
+    </template>
+    <template v-else-if="view==='approve'">
+      <h2>Разрешить вход?</h2>
+      <template v-if="pairing">
+        <h3><MonitorSmartphone/> {{pairing.device}}</h3>
+        <span class="digits">{{pairing.code}}</span>
+        <p>На этом компьютере откроется ваш личный план. Подтверждайте только вход, который начали сами. Не подтверждайте QR-коды, присланные в сообщениях.</p>
+        <label class="check-line"><input type="checkbox" v-model="matches">Я вижу эти цифры на своём компьютере</label>
+        <label class="check-line"><input type="checkbox" v-model="enroll">Разрешить добавить ключ на этом компьютере в течение 5 минут</label>
+        <button class="primary" :disabled="busy||!matches" @click="approve"><Fingerprint/>Разрешить вход</button>
+        <button :disabled="busy" @click="deny">Отклонить</button>
+      </template>
+    </template>
+    <template v-else-if="view==='approved'">
+      <ShieldCheck class="badge"/><h2>Вход разрешён</h2>
+      <p>Вернитесь к компьютеру. Эту вкладку можно закрыть.</p>
+      <button class="primary" @click="$emit('dismiss')">Готово</button>
+    </template>
+    <template v-else-if="view==='linked'">
+      <h2>Добавить ключ на этом устройстве?</h2>
+      <p>В следующий раз вы сможете войти без телефона. Добавляйте ключ только на личном устройстве.</p>
+      <button class="primary" :disabled="busy" @click="addLinkedKey">Добавить ключ доступа</button>
+      <button :disabled="busy" @click="$emit('signedIn')">Позже</button>
+    </template>
+    <template v-else-if="view==='account'">
+      <h2>Мой аккаунт</h2>
+      <template v-if="details">
+        <section>
+          <h3>Мои ключи доступа</h3>
+          <div v-for="key in details.passkeys" :key="key.id" class="entry">
+            <KeyRound/><div>{{key.device}}<small>Добавлен {{date(key.created)}}</small></div>
+            <button v-if="details.passkeys.length>1" :disabled="busy" class="icon" title="Удалить ключ" @click="target=key;open('remove')"><Trash2/></button>
+          </div>
+          <button :disabled="busy" class="subtle" @click="addKey">Добавить ключ доступа</button>
+        </section>
+        <section>
+          <h3>Активные устройства</h3>
+          <div v-for="session in details.sessions" :key="session.id" class="entry">
+            <MonitorSmartphone/><div>{{session.device}}<small>{{session.current?'Это устройство · ':''}}{{date(session.created)}}</small></div>
+            <button v-if="!session.current" :disabled="busy" @click="revoke(session.id)">Завершить</button>
+          </div>
+        </section>
+        <button :disabled="busy" @click="open('renew')">Создать новый код восстановления</button>
+        <button class="subtle" :disabled="busy" @click="$emit('notifications')"><Bell/>Уведомления</button>
+        <button :disabled="busy||unsent" @click="logout"><LogOut/>Выйти на этом устройстве</button>
+        <button class="danger" :disabled="busy||unsent" @click="open('delete')">Удалить аккаунт</button>
+        <p v-if="unsent">Перед выходом дождитесь сохранения изменений.</p>
+      </template>
+      <button v-else-if="!busy" @click="run(loadAccount)">Повторить</button>
+    </template>
+    <template v-else-if="view==='add'">
+      <h2>Добавить ключ доступа</h2>
+      <p>Выберите устройство или менеджер, в котором будет храниться новый ключ.</p>
+      <button class="primary" :disabled="busy" @click="addKey">Создать ключ</button>
+    </template>
+    <template v-else-if="messages[view]">
+      <h2>{{messages[view][0]}}</h2>
+      <strong v-if="view==='remove'">{{target.device}} · {{date(target.created)}}</strong>
+      <p>{{messages[view][1]}}</p>
+      <button class="primary" :disabled="busy" @click="manage">{{messages[view][2]}}</button>
+      <button :disabled="busy" @click="open('account')">Отмена</button>
+    </template>
+    <p v-if="busy" role="status">Подождите…</p>
+    <p v-if="error" class="danger" role="alert">{{error}}</p>
+  </div>
+</template>
+
+<style scoped>
+.access{display:grid;gap:17px;grid-template-columns:minmax(0,1fr)}
+.badge{width:44px;height:44px;padding:8px;color:var(--accent);border-radius:14px;background:var(--soft)}
+.access .muted,small{font-size:13px;color:var(--muted)}
+.entry,h3,.tools{display:flex;gap:10px;align-items:center}
+.entry{padding:12px 0;font-size:14px;border-top:1px solid var(--line)}
+.entry div{flex:1}
+.entry small{display:block}
+.entry svg,button svg{width:18px;height:18px}
+.entry button{font-size:13px;color:var(--accent)}
+h3{margin-bottom:7px}
+section .subtle,.tools>*{flex:1;width:100%}
+.tools{flex-wrap:wrap}
+.secret,.digits{text-align:center;background:var(--soft);border-radius:12px;padding:13px 6px;font:700 clamp(14px,4vw,18px)/1.5 monospace;user-select:all;overflow-wrap:normal}
+.secret{text-wrap:balance}
+@media(max-width:390px){
+  .tools{gap:7px}
+  .tools>*{padding:9px 5px;font-size:13px;gap:4px;white-space:nowrap}
+  .tools>button{flex:1.28}
+}
+.digits{font-size:26px;letter-spacing:.2em;padding:6px}
+.qr{max-width:100%;height:auto;justify-self:center;border-radius:12px;stroke:none}
+.access .check-line{display:flex;align-items:flex-start;gap:10px}
+.check-line input{width:19px;height:19px;flex:none;margin:1px 0;accent-color:var(--red)}
+</style>

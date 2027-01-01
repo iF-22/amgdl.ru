@@ -1,103 +1,159 @@
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { api } from './api'
 import { blank, dateKey } from './plan'
-import { starterPlan } from './guide'
+import { demoPlan } from './guide'
 
 export function usePlan(dialog, notify, makeId) {
-  const starter = () => starterPlan(dateKey(new Date()),makeId)
-  function guest() {
-    const saved = JSON.parse(localStorage.getItem('guestPlan') || 'null')
-    if (saved) return saved
-    if (localStorage.guideDraft) return blank()
-    const first = starter()
-    localStorage.setItem('guestPlan',JSON.stringify(first))
-    localStorage.setItem('guestStarter','1')
-    return first
-  }
-  const plan = ref(blank())
+  const personal = ref(blank())
+  const sample = ref(null)
+  const demo = computed(()=>!!sample.value)
+  const plan = computed(()=>sample.value ?? personal.value)
   const account = ref(null)
   const saving = ref(false)
   const pending = ref(true)
   const offline = ref(false)
+  const unsent = ref(false)
+  const conflict = ref(null)
   let generation = 0
 
+  function enterDemo() {
+    if (pending.value || saving.value) return
+    generation++
+    try {
+      const saved = JSON.parse(localStorage.getItem('demoPlan') || 'null')
+      const next = saved?.goals?.length ? saved : demoPlan(dateKey(new Date()),makeId)
+      localStorage.setItem('demoPlan',JSON.stringify(next))
+      sample.value=next
+      return true
+    } catch {
+      notify('Не удалось открыть демо. Проверьте доступ к хранилищу браузера.')
+      return false
+    }
+  }
+  function exitDemo() { sample.value = null }
+
+  // This tab keeps only unacknowledged writes, bound to the account that made them.
+  const key = id=>'pendingPlan:'+id
+  function acknowledge() {
+    sessionStorage.removeItem(key(account.value.id))
+    unsent.value = false
+    conflict.value = null
+    offline.value = false
+  }
+  function signedOut() {
+    if (account.value) notify('Сеанс завершён. Войдите снова.')
+    personal.value = blank()
+    account.value = null
+    unsent.value = false
+    conflict.value = null
+    offline.value = false
+  }
+  async function send() {
+    const {id,revision} = account.value
+    saving.value = true
+    try {
+      await api('plan',{owner:id,revision,plan:personal.value},'PUT')
+      account.value.revision++
+      acknowledge()
+    } catch (e) {
+      if (e.status===401) signedOut()
+      else if (e.status===409) {
+        try {
+          const latest = await api('plan')
+          if (latest.id===id) reconcile(latest)
+          else signedOut()
+        } catch { offline.value=true }
+      } else {
+        offline.value = true
+        if (e.status) notify(e.message)
+      }
+    } finally { saving.value = false }
+  }
+  function reconcile(latest) {
+    const remote = latest.plan ? JSON.parse(latest.plan) : blank()
+    if (JSON.stringify(remote)===JSON.stringify(personal.value)) {
+      account.value.revision=latest.revision
+      acknowledge()
+    } else if (latest.revision!==account.value.revision) {
+      conflict.value={revision:latest.revision, plan:remote}
+    }
+  }
+  async function resolve(useMine) {
+    if (!conflict.value || saving.value) return
+    account.value.revision=conflict.value.revision
+    if (!useMine) {
+      personal.value=conflict.value.plan
+      acknowledge()
+    } else {
+      conflict.value=null
+      await queue(personal.value)
+    }
+  }
+
   async function refresh(force = false) {
-    if (!force && (document.hidden || dialog.value || saving.value)) return
+    if (saving.value || (!force && (document.hidden || dialog.value || demo.value || conflict.value))) return
     const id = ++generation
     try {
       const current = account.value
-      const result = await api(!force && current ? 'plan?since='+current.revision : 'plan')
+      const result = await api(!force && current && !unsent.value
+        ? 'plan?since='+current.revision+'&owner='+current.id : 'plan')
       if (id !== generation) return
       offline.value = false
-      if (result) {
-        const {plan:stored, ...details} = result
-        // Only a never-saved account has a NULL plan. An empty saved plan is intentional.
-        if (stored===null && details.revision===0) {
-          const first = starter()
-          try {
-            await api('plan',{email:details.email,revision:0,plan:first},'PUT')
-          } catch (e) {
-            if (e.status===409 && id===generation) return await refresh(true)
-            throw e
-          }
-          if (id!==generation) return
-          plan.value = first
-          account.value = {...details,revision:1}
-          return true
-        }
-        plan.value = stored ? JSON.parse(stored) : blank()
+      if (!result) return
+      const {plan:stored, ...details} = result
+      if (account.value?.id!==details.id) conflict.value=null
+      const queued = JSON.parse(sessionStorage.getItem(key(details.id)) || 'null')
+      if (queued) {
+        personal.value = queued.plan
+        account.value = {...details,revision:queued.revision}
+        unsent.value=true
+        reconcile(result)
+        if (unsent.value && !conflict.value) await send()
+      } else {
         account.value = details
+        personal.value = stored ? JSON.parse(stored) : blank()
+        acknowledge()
       }
     } catch (e) {
       if (id !== generation) return
-      if (e.status === 401) {
-        if (account.value) {
-          notify('Сеанс завершён. Войдите снова.')
-        }
-        plan.value = guest()
-        account.value = null
-        offline.value = false
-      } else {
-        if (!account.value) plan.value = guest()
-        offline.value = true
-      }
+      if (e.status === 401) signedOut()
+      else offline.value = true
     } finally { if (id===generation) pending.value = false }
   }
 
+  async function queue(next) {
+    const {id,revision}=account.value
+    sessionStorage.setItem(key(id), JSON.stringify({revision,plan:next}))
+    unsent.value=true
+    personal.value=next
+    await send()
+    return !!account.value
+  }
   async function change(edit) {
-    if (saving.value || pending.value) return false
+    if (saving.value || pending.value || (!demo.value && (!account.value || conflict.value))) return false
     generation++
-    saving.value = true
     const next = JSON.parse(JSON.stringify(plan.value))
+    edit(next)
     try {
-      edit(next)
-      if (account.value) {
-        const {revision,email} = account.value
-        await api('plan',{revision,email,plan:next},'PUT')
-        account.value.revision++
-        offline.value = false
-      } else {
-        localStorage.removeItem('guestStarter')
-        localStorage.setItem('guestPlan',JSON.stringify(next))
-      }
-      plan.value = next
+      if (!demo.value) return await queue(next)
+      localStorage.setItem('demoPlan',JSON.stringify(next))
+      sample.value=next
       return true
-    } catch (e) {
-      if (e.status === 409) {
-        dialog.value = ''
-        await refresh(true)
-        notify('План изменён на другом устройстве. Проверьте обновления и повторите действие.')
-      } else notify(e.status ? e.message : 'Не удалось сохранить. Проверьте соединение и повторите.')
+    } catch {
+      notify('Не удалось записать изменения. Проверьте свободное место в браузере.')
       return false
-    } finally { saving.value = false }
+    }
   }
 
   onMounted(() => {
     refresh(true)
-    window.addEventListener('focus', () => refresh(trueIfIdle()))
+    window.addEventListener('focus', () => refresh())
+    window.addEventListener('online', () => refresh())
+    window.addEventListener('beforeunload',event=>{
+      if (unsent.value || saving.value) { event.preventDefault(); event.returnValue=true }
+    })
     document.addEventListener('visibilitychange', () => refresh())
     setInterval(() => refresh(), 15000)
   })
-  function trueIfIdle() { return !saving.value && !dialog.value && !document.hidden }
-  return { plan,account,change,refresh,pending,saving,offline }
+  return { plan,account,change,refresh,pending,saving,offline,demo,enterDemo,exitDemo,unsent,conflict,resolve }
 }

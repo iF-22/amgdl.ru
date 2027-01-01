@@ -17,13 +17,12 @@ export const examples = [
   }
 ]
 
-export function starterPlan(today, makeId) {
+export function demoPlan(today, makeId) {
   const plan = blank()
-  for (const sample of examples) {
-    const guide = newGuide(today,sample.icon,sample)
-    guide.goal.example = true
-    appendGuide(plan,guide,today,makeId)
-  }
+  const book = examples[1]
+  const guide = newGuide(today,book.icon,book)
+  guide.goal.example = true
+  appendGuide(plan,guide,today,makeId)
   return plan
 }
 

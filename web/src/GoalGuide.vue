@@ -8,7 +8,7 @@ import { formatDay, icons, weekdays } from './plan'
 import { everyDay, examples, newGuide, newIntention, firstDay, firstReview } from './guide'
 
 const props = defineProps({
-  goals: Array, today: String, count: Number, saving: Boolean, guest: Boolean,
+  goals: Array, today: String, count: Number, saving: Boolean,
   initial: Object, store: Function, finish: Function
 })
 const emit = defineEmits(['leave'])
@@ -44,12 +44,11 @@ const repeat = days => days.length === 7 ? 'Каждый день' : weekdays.fi
 
 watch(state, () => {
   error.value = ''
-  if (props.guest) localStorage.setItem('guideDraft', JSON.stringify(state.value))
 }, {deep:true})
 
 // Refreshes may bring in a later step from another device while this form is open.
 watch(() => props.initial, (current, previous) => {
-  if (props.guest || !current) return
+  if (!current) return
   const incoming = JSON.stringify(current)
   if (incoming === submitted) {
     submitted = null
@@ -70,7 +69,7 @@ function useRemote() {
 
 async function leave(section) {
   if (props.saving) return
-  if (props.guest || !goal.value.title || remoteDraft.value || await props.store(clone(state.value))) emit('leave', section)
+  if (!goal.value.title || remoteDraft.value || await props.store(clone(state.value))) emit('leave', section)
 }
 defineExpose({leave})
 
@@ -86,17 +85,14 @@ async function jump(to) {
   if (props.saving || remoteDraft.value) return
   const draft = clone(state.value)
   draft.step = to
-  if (!props.guest) {
-    // The local PUT also updates props.initial. Do not flag our own step as a conflict.
-    submitted = JSON.stringify(draft)
-    if (!await props.store(draft)) {
-      submitted = null
-      return
-    }
+  submitted = JSON.stringify(draft)
+  if (!await props.store(draft)) {
+    submitted = null
+    return
   }
   state.value = draft
   await nextTick()
-  heading.value.focus({preventScroll:true})
+  heading.value?.focus({preventScroll:true})
   window.scrollTo(0,0)
 }
 function next() {
@@ -180,7 +176,7 @@ function next() {
       <div v-if="step===0" class="questions">
         <label>Моя цель<input v-model.trim="goal.title" required maxlength="70" placeholder="Например, прочитать книгу"></label>
         <div v-if="availableExamples.length" class="samples">
-          <h3>Можно начать с примера</h3>
+          <h3>Шаблоны целей</h3>
           <button v-for="sample in availableExamples" :key="sample.label" type="button"
             :class="['color'+sample.icon,{picked:state.example===sample.label}]"
             :aria-pressed="state.example===sample.label" @click="choose(sample)">
@@ -188,7 +184,7 @@ function next() {
             {{sample.label}}
             <Check v-if="state.example===sample.label" :size="18"/><ChevronRight v-else :size="18"/>
           </button>
-          <button v-if="state.example" type="button" class="clear-example" @click="state=fresh()">Убрать пример</button>
+          <button v-if="state.example" type="button" class="clear-example" @click="state=fresh()">Убрать шаблон</button>
         </div>
       </div>
 
@@ -235,7 +231,7 @@ function next() {
       <p v-if="error" class="problem" role="alert">{{error}}</p>
       <div class="guide-actions">
         <button type="button" v-if="step" :disabled="saving" @click="jump(step-1)"><ArrowLeft :size="17"/>Назад</button>
-        <small v-else>{{guest?'Можно без регистрации':'План сохранится в аккаунте'}}</small>
+        <small v-else>Черновик сохранится при переходе дальше</small>
         <button :disabled="saving || !!remoteDraft" class="primary">{{step===3?'Сохранить план':'Далее'}} <ArrowRight/></button>
       </div>
     </form>

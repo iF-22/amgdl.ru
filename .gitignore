@@ -11,3 +11,6 @@ obj/
 node_modules/
 wwwroot/
 data/
+
+web/test-results/
+web/playwright-report/

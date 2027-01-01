@@ -1,5 +1,7 @@
 services:
   app:
+    environment:
+      BehindCaddy: "true"
     ports: !override []
   caddy:
     image: caddy:2-alpine

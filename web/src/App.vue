@@ -1,22 +1,23 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
-import { Bell, Plus, ChevronLeft, ChevronRight, X, Pencil, Trash2, ArrowRight, Repeat2, LogOut, Mail, CloudOff, Smartphone, ChevronDown, Share, SquarePlus } from 'lucide-vue-next'
-import { dateKey, parseDay, addDays, formatDay, weekdays, dayCompletion, occurs, icons, blank, goalProgress, effortOn, isDone, recordEffort } from './plan'
+import { Bell, Plus, ChevronLeft, ChevronRight, X, Pencil, Trash2, BookOpen, Repeat2, CloudOff, Smartphone, ChevronDown, Share, SquarePlus } from 'lucide-vue-next'
+import { dateKey, parseDay, addDays, formatDay, weekdays, dayCompletion, occurs, icons, goalProgress, effortOn, isDone, recordEffort } from './plan'
 import MeasurementFields from './MeasurementFields.vue'
 import { automatic, resultAt, cadence, nextCheck, defaultCheck, clash, duplicateMessage, matchesUnit, contributes } from './measurement'
 import EffortFields from './EffortFields.vue'
 import GoalGuide from './GoalGuide.vue'
 import { appendGuide, firstReview } from './guide'
 import DayList from './DayList.vue'
+import AccessPanel from './AccessPanel.vue'
 import PlanNav from './PlanNav.vue'
 import { sections, readSection, rememberSection } from './navigation'
 import WeeklyReview from './WeeklyReview.vue'
 import { weeklyGoal, applyReview, initialCheck, saveMeasurement, mondayOf } from './review'
 import GoalChecks from './GoalChecks.vue'
 import { usePlan } from './usePlan'
-import { api, canPush, setPush } from './api'
+import { canPush, setPush } from './api'
 
-const props = defineProps({ initialPage: String })
+const props = defineProps({ initialPage: String, entry:String })
 const page = ref(props.initialPage)
 const today = ref(dateKey(new Date()))
 const selected = ref(today.value)
@@ -32,8 +33,9 @@ function notify(text) {
   timeout = setTimeout(()=>toast.value='',5000)
 }
 const newId = ()=>crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
-const {plan,account,change,refresh,pending,saving,offline} = usePlan(dialog,notify,newId)
+const {plan,account,change,refresh,pending,saving,offline,demo,enterDemo,exitDemo,unsent,conflict,resolve} = usePlan(dialog,notify,newId)
 const busy = ref(false)
+const locked = ref(false)
 function show(name) {
   error.value = ''
   dialog.value = name
@@ -42,8 +44,15 @@ function show(name) {
     if (name) modal.value.querySelector('[autofocus]')?.focus()
   })
 }
-function close() { if (!busy.value && !saving.value) dialog.value='' }
-watch(dialog, value => { if (!value) modal.value.close() })
+function close() {
+  if (busy.value || locked.value || saving.value) return
+  if (dialog.value==='access' && guiding.value && !account.value) go('day')
+  dialog.value=''
+}
+watch(dialog, value => {
+  if (value!=='access') locked.value=false
+  if (!value) modal.value.close()
+})
 function selectDay(day) {
   selected.value = day
   monday.value = mondayOf(day)
@@ -71,6 +80,7 @@ function openPage(section, day = selected.value) {
   window.scrollTo(0,0)
 }
 function go(section, day = today.value) {
+  if (section==='start') exitDemo()
   if (page.value !== section) {
     if (guiding.value) history.replaceState(null, '', '#'+section)
     else history.pushState(section === 'start' ? { fromPlan: true } : null, '', '#'+section)
@@ -83,13 +93,19 @@ function selectSection(section) {
   else go(section)
 }
 function leaveGuide(section) {
-  if (section) go(section)
+  if (section==='demo') switchDemo()
+  else if (section) go(section)
   else if (history.state?.fromPlan) history.back()
   else go('day')
 }
 rememberSection(page.value)
 window.addEventListener('hashchange', () => {
+  if (/^#(pair=|demo$|login$)/.test(location.hash)) {
+    location.reload()
+    return
+  }
   const section = readSection()
+  if (section==='start') exitDemo()
   if (section !== 'help') openPage(section)
 })
 window.addEventListener('pageshow', event => {
@@ -106,7 +122,7 @@ function updateDay() {
 }
 setInterval(updateDay,30000)
 document.addEventListener('visibilitychange',updateDay)
-navigator.serviceWorker?.addEventListener('message',e=>{ if (e.data==='today') go('day') })
+navigator.serviceWorker?.addEventListener('message',e=>{ if (e.data==='today') { exitDemo(); go('day') } })
 
 const title = computed(()=> {
   if (!isDay.value) return sections[page.value]
@@ -158,7 +174,7 @@ async function commitReview(decision) {
   const {goal,monday:start} = reviewed.value
   if (await change(p=>applyReview(p,goal.id,start,today.value,decision,newId))) {
     close()
-    notify('Решение сохранено. Расписание обновлено.')
+    if (!unsent.value) notify('Решение сохранено. Расписание обновлено.')
   }
 }
 function logEffort(task) {
@@ -181,16 +197,12 @@ function toggle(t) {
 }
 const draft = ref({})
 const copy = v=>JSON.parse(JSON.stringify(v))
-const owner = computed(()=>account.value?.email || 'guest')
+const owner = computed(()=>demo.value ? 'demo' : account.value?.id)
 const created = ref(null)
-const showIntro = computed(()=>!plan.value.introSeen && goals.value.some(g=>g.example))
-function dismissIntro() {
-  change(p=>{p.introSeen=true})
-}
-function readGuide() {
-  return account.value ? plan.value.guide : JSON.parse(localStorage.getItem('guideDraft') || 'null')
-}
-watch(owner, () => { created.value = null })
+watch(owner, () => {
+  created.value = null
+  if (dialog.value!=='access' && dialog.value!=='push') dialog.value=''
+})
 function storeStep(guide) {
   return change(p => { p.guide = guide })
 }
@@ -199,9 +211,7 @@ async function finishGuide(guide) {
   if (await change(p=>{
     appendGuide(p,guide,day,newId)
     delete p.guide
-    p.introSeen=true
   })) {
-    if (!account.value) localStorage.removeItem('guideDraft')
     const g=guide.goal
     created.value = {...firstReview(day,g.due,guide.intentions), message:automatic(g)
       ? 'Результат обновится после каждой записи.' : g.frequency==='event'
@@ -236,7 +246,6 @@ async function saveItem() {
   const isGoal = dialog.value==='goal'
   if (!item.title.trim() || (isGoal && !item.unit.trim())) { error.value='Заполните все обязательные поля.'; return }
   if (isGoal) {
-    delete item.example
     const old = goalMap.value.get(item.id)
     if (automatic(item) && item.target<=item.baseline) {
       error.value='Для суммы действий цель должна быть больше исходного значения.'
@@ -261,21 +270,16 @@ async function saveItem() {
     close()
   }
 }
-async function resetGuest() {
-  if (await change(p=>{delete p.guide; Object.assign(p,blank())})) {
-    created.value=null
-    localStorage.removeItem('guideDraft')
-    close()
-    go('start')
-  }
-}
 async function remove() {
   const {id} = draft.value
   if (await change(p=>{
     p.tasks = p.tasks.filter(t=>t.id!==id && t.goal!==id)
     p.goals = p.goals.filter(g=>g.id!==id)
     for (const report of Object.values(p.reviews)) delete report.checks?.[id]
-  })) close()
+  })) {
+    close()
+    if (demo.value && !goals.value.length) toggleDemo()
+  }
 }
 function measureNow(goal) {
   const report=weeklyGoal(plan.value,goal,mondayOf(today.value),today.value)
@@ -299,16 +303,56 @@ function review() {
 async function saveReview() {
   if (await change(p=>p.reviews[monday.value]=copy(draft.value))) close()
 }
-const email = ref(''), code = ref(''), reminder = ref('09:00'), resend = ref(0)
-const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+const reminder = ref('09:00')
+const access = ref('')
+const ticket = props.entry.startsWith('pair=') ? props.entry.slice(5) : ''
 const secureContext = window.isSecureContext
 let afterLogin = ''
-function login(next='') {
-  afterLogin = next
-  code.value = ''
-  show(account.value?'account':'login')
+function login(next='',initial='login') {
+  if (saving.value) return
+  afterLogin=next
+  access.value=account.value ? 'account' : initial
+  show('access')
 }
+async function signedIn(registered=false) {
+  locked.value=true
+  exitDemo()
+  await refresh(true)
+  show('')
+  if (!account.value) {
+    notify(offline.value?'Не удалось загрузить план. Проверьте соединение.':'Разрешите cookie и повторите вход.')
+    return
+  }
+  if (afterLogin==='push') openBell()
+  else if (registered) go('start')
+}
+function toggleDemo() {
+  if (guide.value) return guide.value.leave('demo')
+  switchDemo()
+}
+function switchDemo() {
+  if (saving.value || pending.value) return
+  if (demo.value) {
+    exitDemo()
+    refresh(true)
+  } else if (!enterDemo()) return
+  created.value=null
+  go('day')
+}
+watch(pending,loading=>{
+  if (loading) return
+  if (ticket) {
+    access.value='approve'
+    show('access')
+  } else if (props.entry==='demo') toggleDemo()
+  else if (props.entry==='login') login()
+})
+watch([pending,guiding,account,offline],()=>{
+  if (!pending.value && guiding.value && !account.value && !offline.value && !dialog.value)
+    login('','register')
+})
 function openBell() {
+  exitDemo()
   reminder.value = account.value?.reminder || '09:00'
   show('push')
 }
@@ -318,50 +362,6 @@ async function action(callback) {
   try { await callback() }
   catch(e) { error.value = e.status || e.constructor===Error ? e.message : 'Не удалось выполнить действие. Проверьте соединение и разрешения браузера.' }
   finally { busy.value = false }
-}
-function sendCode() {
-  action(async()=>{
-    await api('code',{email:email.value})
-    code.value=''
-    resend.value=60
-    const timer=setInterval(()=>{ if (--resend.value<=0) clearInterval(timer) },1000)
-    show('code')
-  })
-}
-function verify() {
-  action(async()=>{
-    const local = plan.value
-    await api('verify',{email:email.value,code:code.value})
-    const newAccount = await refresh(true)
-    if (!account.value) throw new Error('Включите cookie и повторите вход.')
-    if (newAccount && localStorage.guestPlan && !localStorage.guestStarter) {
-      draft.value={...local,guide:JSON.parse(localStorage.guideDraft || 'null') ?? local.guide}
-      show('import')
-    } else {
-      if (newAccount && localStorage.guideDraft) {
-        const guestDraft = JSON.parse(localStorage.guideDraft)
-        if (await storeStep(guestDraft)) localStorage.removeItem('guideDraft')
-      }
-      finishLogin()
-    }
-  })
-}
-function finishLogin() {
-  if (afterLogin==='push') show('push')
-  else show('')
-}
-async function importGuest() {
-  if (await change(p=>Object.assign(p,draft.value))) {
-    localStorage.removeItem('guestPlan')
-    localStorage.removeItem('guideDraft')
-    finishLogin()
-  }
-}
-function logout() {
-  action(async()=>{
-    await api('logout',{})
-    location.reload()
-  })
 }
 function push(enabled) {
   action(async()=>{
@@ -374,11 +374,38 @@ function push(enabled) {
 </script>
 
 <template>
-  <PlanNav :page="page" :account="account" :pending="pending" @select="selectSection" @account="login()" @notifications="openBell"/>
+  <PlanNav :page="page" :account="account" :pending="pending||saving" :demo="demo" @demo="toggleDemo" @select="selectSection" @account="login()" @notifications="openBell"/>
   <main class="shell" :class="{planning:guiding}">
-    <div v-if="offline" class="offline"><CloudOff :size="16"/> Нет связи с сервером. {{account?'Синхронизация приостановлена.':'Открыт локальный план.'}}</div>
-    <GoalGuide ref="guide" v-if="guiding && !pending" :key="owner" :count="goals.length" :today="today" :guest="!account"
-      :goals="goals" :initial="readGuide()" :saving="saving" :store="storeStep" :finish="finishGuide" @leave="leaveGuide"/>
+    <div v-if="!demo && (offline||unsent) && !saving && !conflict" role="status" class="offline">
+      <CloudOff :size="18"/>
+      <span>{{unsent?'Изменения ждут отправки. Не закрывайте вкладку.':'Нет связи с сервером.'}}</span>
+      <button class="subtle" @click="refresh(true)">Повторить</button>
+    </div>
+    <section v-if="demo" class="panel saved demo">
+      <div><h3>Демонстрационный режим</h3><p>Изменения остаются в этом браузере и не влияют на ваш план.</p></div>
+      <button class="primary" @click="go('start')">Создать свою цель</button>
+      <button class="subtle" @click="toggleDemo">Выйти из демо</button>
+    </section>
+    <section v-if="!demo && conflict" class="panel saved" role="alert">
+      <div><h3>План изменён на другом устройстве</h3><p>Выберите, какую версию оставить. Вторая версия будет заменена.</p></div>
+      <button class="subtle" @click="resolve(false)">С другого устройства</button>
+      <button class="primary" @click="resolve(true)">Из этой вкладки</button>
+    </section>
+    <section v-else-if="!pending && !demo && !account" class="welcome">
+      <header class="hero compact"><h1>С чего начнём?</h1></header>
+      <div class="panel">
+        <h2>Создайте первую цель</h2>
+        <p>Выберите, чего хотите достичь, и наметьте первый шаг на каждый день.</p>
+        <div class="welcome-actions">
+          <button class="primary" :disabled="offline" @click="guiding?login('','register'):go('start')"><Plus/>Создать цель</button>
+          <button class="subtle" @click="toggleDemo"><BookOpen/>Попробовать на примере</button>
+        </div>
+        <small>Демонстрационная цель останется только в этом браузере.</small>
+        <p>Уже есть аккаунт? <button :disabled="offline" @click="login()">Войти</button></p>
+      </div>
+    </section>
+    <GoalGuide ref="guide" v-else-if="guiding && !pending && account" :key="owner" :count="goals.length" :today="today"
+      :goals="goals" :initial="plan.guide" :saving="saving||!!conflict" :store="storeStep" :finish="finishGuide" @leave="leaveGuide"/>
     <template v-else-if="!pending">
     <section class="hero" :class="{compact:!isDay}">
       <div v-if="page!=='goals'" class="date">
@@ -392,24 +419,15 @@ function push(enabled) {
       <template v-if="isDay">
         <div class="day-status">Сделано · {{dayStatus.done}} <span v-if="dayStatus.partial">В процессе · {{dayStatus.partial}}</span></div>
       </template>
-      <a v-else-if="page==='goals'" class="primary" href="/#start" @click.exact.prevent="go('start')"><Plus/>Новая цель</a>
+      <a v-else-if="page==='goals' && !demo" class="primary" href="/#start" @click.exact.prevent="go('start')"><Plus/>Новая цель</a>
     </section>
 
-    <section v-if="showIntro && isDay" class="saved panel intro">
-      <div>
-        <h3>Попробуйте на примерах</h3>
-        <p>Поставьте галочку за английский или введите число прочитанных страниц. В разделе «Мои цели» можно изменить или удалить примеры.</p>
-      </div>
-      <a class="subtle" href="/#start" @click.exact.prevent="go('start')"><Plus/>Создать свою цель</a>
-      <button class="icon" title="Скрыть подсказку" @click="dismissIntro"><X/></button>
-    </section>
     <section v-if="created && isDay" class="saved panel">
       <div>
-        <h3>План сохранён{{account?'':' на этом устройстве'}}</h3>
+        <h3>{{unsent?'План ждёт отправки':'План сохранён'}}</h3>
         <p>Первое действие {{created.first===today?'сегодня':'— '+formatDay(created.first)}}. {{created.message}}</p>
       </div>
-      <button v-if="!account" class="subtle" @click="login()"><Mail/>Синхронизировать</button>
-      <button v-else-if="!account.reminder" class="subtle" @click="openBell"><Bell/>Настроить напоминание</button>
+      <button v-if="account && !account.reminder" class="subtle" @click="openBell"><Bell/>Настроить напоминание</button>
       <button class="icon" title="Скрыть" @click="created=null"><X/></button>
     </section>
     <div class="layout" v-if="page!=='goals'">
@@ -486,15 +504,12 @@ function push(enabled) {
       </article>
       <div v-if="!goals.length" class="panel empty"><h2>Поставьте первую цель</h2><p>Опишите, куда хотите прийти, как измерите результат и что будете делать каждый день.</p></div>
     </section>
-    <footer v-if="!account"><span>Гостевой план · {{!plan.goals.length?'Только на этом устройстве':'Сохраняется на этом устройстве'}}</span>
-      <button v-if="plan.goals.length" @click="show('reset')">Начать с чистого листа</button>
-    </footer>
     </template>
   </main>
 
   <dialog ref="modal" :class="{wide:dialog==='weekly'}" @cancel.prevent="close" @click.self="close">
     <div class="modal">
-      <button class="icon close" title="Закрыть" @click="close"><X/></button>
+      <button v-if="!locked" class="icon close" title="Закрыть" @click="close"><X/></button>
       <WeeklyReview v-if="dialog==='weekly'" :info="reviewed" :saving="saving" :save="commitReview"/>
       <form v-if="dialog==='task'||dialog==='goal'" @submit.prevent="saveItem">
         <h2>{{dialog==='goal'?(draft.id?'Изменить цель':'Новая цель'):(draft.id?'Изменить действие':'Новое действие')}}</h2>
@@ -564,36 +579,13 @@ function push(enabled) {
         <label>Что изменить на следующей неделе?<textarea maxlength="1000" v-model="draft.adjust"></textarea></label>
         <button class="primary" :disabled="saving">Сохранить</button>
       </form>
-      <template v-if="dialog==='remove'||dialog==='reset'">
-        <h2>{{dialog==='reset'?'Очистить гостевой план?':'Удалить «'+draft.title+'»?'}}</h2>
-        <p>{{dialog==='reset'?'Все локальные цели, действия и итоги будут удалены.':draft.unit?'Удалятся также связанные действия и все отметки.':'Удалятся все повторы этого действия и отметки.'}}</p>
-        <div class="actions"><button @click="close">Отмена</button><button class="primary" @click="dialog==='reset'?resetGuest():remove()">Удалить</button></div>
+      <template v-if="dialog==='remove'">
+        <h2>Удалить «{{draft.title}}»?</h2>
+        <p>{{draft.unit?'Удалятся также связанные действия и все отметки.':'Удалятся все повторы этого действия и отметки.'}}</p>
+        <div class="actions"><button @click="close">Отмена</button><button class="primary" @click="remove">Удалить</button></div>
       </template>
-      <form v-if="dialog==='login'" @submit.prevent="sendCode">
-        <h2>Вход или регистрация</h2>
-        <p>Получите код на почту, чтобы открыть свой план на любом устройстве. Новый аккаунт создадим после подтверждения.</p>
-        <label>Электронная почта<input autofocus type="email" required autocomplete="email" v-model.trim="email" placeholder="name@example.com"></label>
-        <button class="primary" :disabled="busy"><Mail/>{{busy?'Отправляем…':'Получить код'}}</button>
-      </form>
-      <form v-if="dialog==='code'" @submit.prevent="verify">
-        <h2>Проверьте почту</h2><p>Код отправлен на {{email}} и действует 10 минут.</p>
-        <input aria-label="Код из письма" autofocus required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" v-model="code" placeholder="000000">
-        <button class="primary" :disabled="busy">Войти <ArrowRight/></button>
-        <button type="button" :disabled="busy||resend>0" @click="sendCode">Отправить ещё раз {{resend?'через '+resend+' с':''}}</button>
-        <button type="button" @click="show('login')">Изменить почту</button>
-      </form>
-      <template v-if="dialog==='account'">
-        <h2>Мой аккаунт</h2><b>{{account?.email}}</b>
-        <p>Цели, действия и итоги синхронизируются между устройствами. Тема и уведомления настраиваются отдельно.</p>
-        <button class="subtle" @click="openBell"><Bell/>Уведомления</button>
-        <button @click="logout" :disabled="busy"><LogOut :size="17"/>Выйти на этом устройстве</button>
-      </template>
-      <template v-if="dialog==='import'">
-        <h2>Перенести гостевой план?</h2>
-        <p>В аккаунт попадут все цели, действия и отметки с этого устройства.</p>
-        <button class="primary" :disabled="saving" @click="importGuest">Перенести</button>
-        <button @click="finishLogin">Оставить стартовые примеры</button>
-      </template>
+      <AccessPanel v-if="dialog==='access'" :initial="access" :ticket="ticket" :unsent="unsent"
+        @lock="locked=$event" @signed-in="signedIn" @dismiss="close" @notifications="openBell"/>
       <form v-if="dialog==='push'" @submit.prevent="push(true)">
         <h2>Уведомления</h2>
         <template v-if="canPush">
