@@ -2,5 +2,7 @@ import { createApp } from 'vue'
 import '@fontsource-variable/manrope'
 import './style.css'
 import App from './App.vue'
+import { readSection } from './navigation'
 
-createApp(App).mount('#app')
+const initialPage = readSection()
+if (initialPage !== 'help') createApp(App, { initialPage }).mount('#app')

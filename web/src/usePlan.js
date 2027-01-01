@@ -1,10 +1,20 @@
 import { ref, onMounted } from 'vue'
 import { api } from './api'
-import { blank, example, dateKey } from './plan'
+import { blank, dateKey } from './plan'
+import { starterPlan } from './guide'
 
-export function usePlan(dialog, notify) {
-  const guest = () => JSON.parse(localStorage.getItem('guestPlan') || 'null') || example(dateKey(new Date()))
-  const plan = ref(guest())
+export function usePlan(dialog, notify, makeId) {
+  const starter = () => starterPlan(dateKey(new Date()),makeId)
+  function guest() {
+    const saved = JSON.parse(localStorage.getItem('guestPlan') || 'null')
+    if (saved) return saved
+    if (localStorage.guideDraft) return blank()
+    const first = starter()
+    localStorage.setItem('guestPlan',JSON.stringify(first))
+    localStorage.setItem('guestStarter','1')
+    return first
+  }
+  const plan = ref(blank())
   const account = ref(null)
   const saving = ref(false)
   const pending = ref(true)
@@ -21,6 +31,20 @@ export function usePlan(dialog, notify) {
       offline.value = false
       if (result) {
         const {plan:stored, ...details} = result
+        // Only a never-saved account has a NULL plan. An empty saved plan is intentional.
+        if (stored===null && details.revision===0) {
+          const first = starter()
+          try {
+            await api('plan',{email:details.email,revision:0,plan:first},'PUT')
+          } catch (e) {
+            if (e.status===409 && id===generation) return await refresh(true)
+            throw e
+          }
+          if (id!==generation) return
+          plan.value = first
+          account.value = {...details,revision:1}
+          return true
+        }
         plan.value = stored ? JSON.parse(stored) : blank()
         account.value = details
       }
@@ -28,13 +52,16 @@ export function usePlan(dialog, notify) {
       if (id !== generation) return
       if (e.status === 401) {
         if (account.value) {
-          plan.value = guest()
           notify('Сеанс завершён. Войдите снова.')
         }
+        plan.value = guest()
         account.value = null
         offline.value = false
-      } else offline.value = true
-    } finally { pending.value = false }
+      } else {
+        if (!account.value) plan.value = guest()
+        offline.value = true
+      }
+    } finally { if (id===generation) pending.value = false }
   }
 
   async function change(edit) {
@@ -50,6 +77,7 @@ export function usePlan(dialog, notify) {
         account.value.revision++
         offline.value = false
       } else {
+        localStorage.removeItem('guestStarter')
         localStorage.setItem('guestPlan',JSON.stringify(next))
       }
       plan.value = next

@@ -1,7 +1,18 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
-import { Sun, Moon, Bell, UserRound, ChartNoAxesColumn, Target, Check, Plus, ChevronLeft, ChevronRight, ArrowUpRight, Clock3, Ellipsis, X, Pencil, Trash2, ArrowRight, Repeat2, LogOut, Mail, CloudOff } from 'lucide-vue-next'
-import { dateKey, parseDay, addDays, formatDay, weekday, weekdays, percent, occurs, icons, blank } from './plan'
+import { CircleHelp, Sun, Moon, Bell, UserRound, Plus, ChevronLeft, ChevronRight, X, Pencil, Trash2, ArrowRight, Repeat2, LogOut, Mail, CloudOff } from 'lucide-vue-next'
+import { dateKey, parseDay, addDays, formatDay, weekdays, percent, occurs, icons, blank, goalProgress, effortOn, isDone, recordEffort } from './plan'
+import MeasurementFields from './MeasurementFields.vue'
+import { automatic, resultAt, cadence, nextCheck, defaultCheck, clash, duplicateMessage, matchesUnit, contributes } from './measurement'
+import EffortFields from './EffortFields.vue'
+import GoalGuide from './GoalGuide.vue'
+import { appendGuide, firstReview } from './guide'
+import DayList from './DayList.vue'
+import PlanNav from './PlanNav.vue'
+import { sections, readSection, rememberSection } from './navigation'
+import WeeklyReview from './WeeklyReview.vue'
+import { weeklyGoal, applyReview, initialCheck, saveMeasurement, mondayOf } from './review'
+import GoalChecks from './GoalChecks.vue'
 import { usePlan } from './usePlan'
 import { api, canPush, setPush } from './api'
 
@@ -11,8 +22,12 @@ function toggleTheme() {
   document.documentElement.dataset.theme = localStorage.theme = dark.value ? 'dark' : 'light'
   document.querySelector('meta[name=theme-color]').content = dark.value ? '#121923' : '#faf9f6'
 }
-const tabs = [['Мой день',Sun],['Мои цели',Target],['Итоги',ChartNoAxesColumn]]
-const page = ref(0), today = ref(dateKey(new Date())), selected = ref(today.value)
+const props = defineProps({ initialPage: String })
+const page = ref(props.initialPage)
+const today = ref(dateKey(new Date()))
+const selected = ref(today.value)
+const isDay = computed(()=>page.value==='day')
+const guiding = computed(()=>page.value==='start')
 const dialog = ref(''), modal = ref(null), toast = ref(''), error = ref('')
 let timeout
 function notify(text) {
@@ -20,7 +35,8 @@ function notify(text) {
   toast.value = text
   timeout = setTimeout(()=>toast.value='',5000)
 }
-const {plan,account,change,refresh,pending,saving,offline} = usePlan(dialog,notify)
+const newId = ()=>crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
+const {plan,account,change,refresh,pending,saving,offline} = usePlan(dialog,notify,newId)
 const busy = ref(false)
 function show(name) {
   error.value = ''
@@ -32,11 +48,31 @@ function show(name) {
 }
 function close() { if (!busy.value && !saving.value) dialog.value='' }
 watch(dialog, value => { if (!value) modal.value.close() })
-function go(n) {
-  page.value = n
-  if (n===0) selected.value = today.value
+function openPage(section, day = today.value) {
+  page.value = section
+  if (isDay.value) selected.value = day
+  rememberSection(section)
   window.scrollTo(0,0)
 }
+function go(section, day) {
+  if (page.value !== section) {
+    if (guiding.value) history.replaceState(null, '', '#'+section)
+    else history.pushState(section === 'start' ? { fromPlan: true } : null, '', '#'+section)
+  }
+  openPage(section, day)
+}
+function leaveGuide() {
+  if (history.state?.fromPlan) history.back()
+  else go('day')
+}
+rememberSection(page.value)
+window.addEventListener('hashchange', () => {
+  const section = readSection()
+  if (section !== 'help') openPage(section)
+})
+window.addEventListener('pageshow', event => {
+  if (event.persisted) rememberSection(page.value)
+})
 function updateDay() {
   const now = dateKey(new Date())
   if (selected.value===today.value) selected.value = now
@@ -44,10 +80,10 @@ function updateDay() {
 }
 setInterval(updateDay,30000)
 document.addEventListener('visibilitychange',updateDay)
-navigator.serviceWorker?.addEventListener('message',e=>{ if (e.data==='today') go(0) })
+navigator.serviceWorker?.addEventListener('message',e=>{ if (e.data==='today') go('day') })
 
 const title = computed(()=> {
-  if (page.value) return tabs[page.value][0]
+  if (!isDay.value) return sections[page.value]
   const relative = ['Вчера','Сегодня','Завтра'].find((_,i)=>addDays(today.value,i-1)===selected.value)
   return relative || formatDay(selected.value)
 })
@@ -55,45 +91,139 @@ const dateLabel = computed(()=> {
   const label = formatDay(selected.value, {weekday:'long',day:'numeric',month:'long', ...(selected.value.slice(0,4)!==today.value.slice(0,4) ? {year:'numeric'} : {})})
   return label[0].toUpperCase()+label.slice(1)
 })
-const goals = computed(()=>plan.value.goals)
-const goalFor = id => goals.value.find(g=>g.id===id)
+const goals = computed(()=>plan.value.goals.map(g=>automatic(g) ? {...g,value:resultAt(plan.value,g,today.value)} : g))
+const dueDate = g => nextCheck(plan.value,g,today.value)
+const dayProgress = computed(()=>tasks.value.filter(t=>!complete(t) && effortOn(t,selected.value)?.actual>0).length)
+const activeTasks = g => plan.value.tasks.filter(t=>t.goal===g.id && (!t.until||t.until>=today.value))
+const plannedTasks = g => activeTasks(g).filter(t=>t.start>today.value)
+const currentTasks = g => activeTasks(g).filter(t=>t.start<=today.value && (t.days.length || t.start===today.value))
+const goalMap = computed(()=>new Map(goals.value.map(g=>[g.id,g])))
 const tasksFor = key => plan.value.tasks.filter(t=>occurs(t,key)).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'))
 const tasks = computed(()=>tasksFor(selected.value))
-const complete = t => t.done.includes(selected.value)
-const done = computed(()=>tasks.value.filter(complete).length)
-const monday = computed(()=>addDays(selected.value,-weekday(selected.value)))
+const complete = t => isDone(t,selected.value)
+const remaining = computed(()=>tasks.value.filter(t=>!complete(t)))
+const finished = computed(()=>tasks.value.filter(complete))
+const done = computed(()=>finished.value.length)
+const monday = computed(()=>mondayOf(selected.value))
 const week = computed(()=> weekdays.map((name,i)=>{
   const key = addDays(monday.value,i)
   const list = tasksFor(key)
-  const count = list.filter(t=>t.done.includes(key)).length
+  const count = list.filter(t=>isDone(t,key) || effortOn(t,key)?.actual>0).length
   return {name,key,day:parseDay(key).getDate(),count,total:list.length,progress:percent(count,list.length)}
 }))
-const weekDone = computed(()=>week.value.reduce((sum,d)=>sum+d.count,0))
-const weekTotal = computed(()=>week.value.reduce((sum,d)=>sum+d.total,0))
+const reports = computed(()=>goals.value
+  .map(g=>weeklyGoal(plan.value,g,monday.value,today.value))
+  .filter(r=>r.rows.length || plan.value.reviews[monday.value]?.checks?.[r.goal.id] || monday.value>=mondayOf(today.value)))
+const unreviewed = computed(()=>{
+  if (monday.value !== mondayOf(today.value)) return false
+  const last = addDays(monday.value,-7)
+  return goals.value.some(goal=>{
+    const report = weeklyGoal(plan.value,goal,last,today.value)
+    return report.canPlan && !report.check.decision && report.rows.length
+  })
+})
+const reviewed = ref(null)
+function openReview(report) {
+  reviewed.value=report
+  show('weekly')
+}
+async function commitReview(decision) {
+  const {goal,monday:start} = reviewed.value
+  if (await change(p=>applyReview(p,goal.id,start,today.value,decision,newId))) {
+    close()
+    notify('Решение сохранено. Расписание обновлено.')
+  }
+}
+function logEffort(task) {
+  const key = selected.value
+  draft.value = {id: task.id, title:task.title, key, ...effortOn(task,key)}
+  show('log')
+}
+async function saveEffort() {
+  const {id,key,actual} = draft.value
+  if (await change(p=>recordEffort(p.tasks.find(t=>t.id===id),key,actual))) close()
+}
 function toggle(t) {
   const key = selected.value
   change(p=>{
     const task = p.tasks.find(item=>item.id===t.id)
+    if (effortOn(task,key)) return
     if (task.done.includes(key)) task.done = task.done.filter(d=>d!==key)
     else task.done.push(key)
   })
 }
 const draft = ref({})
 const copy = v=>JSON.parse(JSON.stringify(v))
-const newId = ()=>crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
+const owner = computed(()=>account.value?.email || 'guest')
+const created = ref(null)
+const showIntro = computed(()=>!plan.value.introSeen && goals.value.some(g=>g.example))
+function dismissIntro() {
+  change(p=>{p.introSeen=true})
+}
+function readGuide() {
+  return account.value ? plan.value.guide : JSON.parse(localStorage.getItem('guideDraft') || 'null')
+}
+watch(owner, () => { created.value = null })
+function storeStep(guide) {
+  return change(p => { p.guide = guide })
+}
+async function finishGuide(guide) {
+  const day = today.value
+  if (await change(p=>{
+    appendGuide(p,guide,day,newId)
+    delete p.guide
+    p.introSeen=true
+  })) {
+    if (!account.value) localStorage.removeItem('guideDraft')
+    const g=guide.goal
+    created.value = {...firstReview(day,g.due,guide.intentions), message:automatic(g)
+      ? 'Результат обновится после каждой записи.' : g.frequency==='event'
+        ? 'Обновляйте результат в «Моих целях» по событию.' : 'Первый замер — '+formatDay(g.firstCheck)+'.'}
+    go('day')
+  }
+}
 function editGoal(goal) {
-  draft.value = goal ? copy(goal) : {title:'', vision:'', icon:goals.value.length%icons.length, target:100, value:0, unit:'%', due:addDays(today.value,365)}
+  if (!goal) return go('start')
+  draft.value = {mode:'manual',frequency:'week',firstCheck:defaultCheck(today.value,'week',goal.due),...copy(goal)}
+  draft.value.baseline ??= 0
   show('goal')
+}
+const taskGoal = computed(()=>goalMap.value.get(draft.value.goal))
+const measured = id=>Object.values(plan.value.reviews).some(r=>typeof r.checks?.[id]?.actual==='number')
+const sumUnit = computed(()=>{
+  const g=taskGoal.value
+  return g && automatic(g) && (!draft.value.effort || matchesUnit(draft.value,g)) ? g.unit : undefined
+})
+function syncActionUnit() {
+  const g=taskGoal.value
+  if (g && automatic(g) && !matchesUnit(draft.value,g)) draft.value.effort={amount:'',unit:g.unit}
 }
 function editTask(task, goalId) {
   if (!goals.value.length) return editGoal()
   draft.value = task ? copy(task) : {title:'',goal:goalId||goals.value[0].id,time:'',start:selected.value,days:[0,1,2,3,4,5,6],done:[]}
+  if (!task) syncActionUnit()
   show('task')
 }
 async function saveItem() {
   const item = copy(draft.value)
   const isGoal = dialog.value==='goal'
   if (!item.title.trim() || (isGoal && !item.unit.trim())) { error.value='Заполните все обязательные поля.'; return }
+  if (isGoal) {
+    delete item.example
+    const old = goalMap.value.get(item.id)
+    if (automatic(item) && item.target<=item.baseline) {
+      error.value='Для суммы действий цель должна быть больше исходного значения.'
+      return
+    }
+    if (automatic(item)) item.value=item.baseline
+    else if (automatic(old)) item.value=old.value
+    else if (!measured(item.id) && item.baseline!==(old.baseline ?? 0)) item.value=item.baseline
+  } else {
+    if (plan.value.tasks.some(t=>t.id!==item.id && clash(item,t))) {
+      error.value=duplicateMessage
+      return
+    }
+  }
   const created = !item.id
   if (created) item.id = newId()
   if (await change(p=>{
@@ -101,8 +231,15 @@ async function saveItem() {
     if (created) list.push(item)
     else list.splice(list.findIndex(i=>i.id===item.id),1,item)
   })) {
-    if (isGoal && created) editTask(null,item.id)
-    else close()
+    close()
+  }
+}
+async function resetGuest() {
+  if (await change(p=>{delete p.guide; Object.assign(p,blank())})) {
+    created.value=null
+    localStorage.removeItem('guideDraft')
+    close()
+    go('start')
   }
 }
 async function remove() {
@@ -110,7 +247,23 @@ async function remove() {
   if (await change(p=>{
     p.tasks = p.tasks.filter(t=>t.id!==id && t.goal!==id)
     p.goals = p.goals.filter(g=>g.id!==id)
+    for (const report of Object.values(p.reviews)) delete report.checks?.[id]
   })) close()
+}
+function measureNow(goal) {
+  const report=weeklyGoal(plan.value,goal,mondayOf(today.value),today.value)
+  checkGoal(report,true)
+}
+function checkGoal(report,quick=false) {
+  if (report.sum) return
+  draft.value = {goal:report.goal.id, ...initialCheck(report), week:report.monday}
+  if (report.monday===mondayOf(today.value)) draft.value.date=today.value
+  else draft.value.date ||= report.last
+  show(quick?'measure':'check')
+}
+async function saveCheck() {
+  const {goal,week,...check} = copy(draft.value)
+  if (await change(p=>saveMeasurement(p,goal,week,check,today.value))) close()
 }
 function review() {
   draft.value = copy(plan.value.reviews[monday.value] || {result:'',adjust:''})
@@ -151,12 +304,18 @@ function verify() {
   action(async()=>{
     const local = plan.value
     await api('verify',{email:email.value,code:code.value})
-    await refresh(true)
+    const newAccount = await refresh(true)
     if (!account.value) throw new Error('Включите cookie и повторите вход.')
-    if (account.value.revision===0 && localStorage.guestPlan && local.goals.length) {
-      draft.value=local
+    if (newAccount && localStorage.guestPlan && !localStorage.guestStarter) {
+      draft.value={...local,guide:JSON.parse(localStorage.guideDraft || 'null') ?? local.guide}
       show('import')
-    } else finishLogin()
+    } else {
+      if (newAccount && localStorage.guideDraft) {
+        const guestDraft = JSON.parse(localStorage.guideDraft)
+        if (await storeStep(guestDraft)) localStorage.removeItem('guideDraft')
+      }
+      finishLogin()
+    }
   })
 }
 function finishLogin() {
@@ -166,6 +325,7 @@ function finishLogin() {
 async function importGuest() {
   if (await change(p=>Object.assign(p,draft.value))) {
     localStorage.removeItem('guestPlan')
+    localStorage.removeItem('guideDraft')
     finishLogin()
   }
 }
@@ -188,75 +348,68 @@ function push(enabled) {
 <template>
   <header>
     <div class="shell top">
-      <button class="brand" @click="go(0)"><img src="/mark.svg" alt="">Амигдала</button>
-      <nav aria-label="Основное меню">
-        <button v-for="([name,icon],i) in tabs" :key="i" :class="{active:page===i}" @click="go(i)">
-          <component :is="icon" :size="19"/>{{name}}
-        </button>
-      </nav>
+      <a class="brand" href="/#day" @click.exact.prevent="go('day')"><img src="/mark.svg" alt="">Амигдала</a>
+      <PlanNav v-if="!guiding" :page="page" @reselect="go"/>
       <div class="tools">
+        <a class="icon help-link" href="/help/" title="О методике" aria-label="О методике" :target="guiding ? '_blank' : undefined" rel="noopener"><CircleHelp/></a>
         <button class="icon" :title="dark?'Светлая тема':'Тёмная тема'" @click="toggleTheme"><component :is="dark?Sun:Moon"/></button>
-        <button class="icon" title="Уведомления" :class="{dot:account?.reminder}" @click="openBell"><Bell/></button>
+        <button v-if="!guiding && !pending" class="icon" title="Уведомления" :class="{dot:account?.reminder}" @click="openBell"><Bell/></button>
         <span class="divider"></span>
         <button v-if="account" class="avatar" :title="account.email" @click="login()">{{account.email[0].toUpperCase()}}</button>
         <button v-else class="signin" @click="login()" :disabled="pending"><UserRound :size="17"/>Войти</button>
       </div>
     </div>
   </header>
-  <main class="shell">
+  <main class="shell" :class="{planning:guiding}">
     <div v-if="offline" class="offline"><CloudOff :size="16"/> Нет связи с сервером. {{account?'Синхронизация приостановлена.':'Открыт локальный план.'}}</div>
-    <section class="hero" :class="{compact:page!==0}">
-      <div v-if="page!==1" class="date">
-        <button class="icon" title="Назад" @click="selected=addDays(selected,page?-7:-1)"><ChevronLeft/></button>
-        <label>{{page ? formatDay(monday)+' — '+formatDay(week[6].key) : dateLabel}}
+    <GoalGuide v-if="guiding && !pending" :key="owner" :count="goals.length" :today="today" :guest="!account"
+      :goals="goals" :initial="readGuide()" :saving="saving" :store="storeStep" :finish="finishGuide" @leave="leaveGuide"/>
+    <template v-else-if="!pending">
+    <section class="hero" :class="{compact:!isDay}">
+      <div v-if="page!=='goals'" class="date">
+        <button class="icon" title="Назад" @click="selected=addDays(selected,isDay?-1:-7)"><ChevronLeft/></button>
+        <label>{{isDay ? dateLabel : formatDay(monday)+' — '+formatDay(week[6].key)}}
           <input type="date" aria-label="Выбрать дату" :value="selected" @change="e=>{if(e.target.value)selected=e.target.value}" @click="$event.target.showPicker?.()">
         </label>
-        <button class="icon" title="Вперёд" @click="selected=addDays(selected,page?7:1)"><ChevronRight/></button>
+        <button class="icon" title="Вперёд" @click="selected=addDays(selected,isDay?1:7)"><ChevronRight/></button>
       </div>
       <h1>{{title}}</h1>
-      <template v-if="!page">
-        <div class="progress-label"><span>Выполнено <b>{{done}} из {{tasks.length}}</b></span><b>{{percent(done,tasks.length)}}%</b></div>
-        <div class="track"><div :style="{width:percent(done,tasks.length)+'%'}"></div></div>
+      <template v-if="isDay">
+        <div class="day-status">Сделано · {{done}} <span v-if="dayProgress">В процессе · {{dayProgress}}</span></div>
       </template>
-      <button v-else-if="page===1" class="primary" @click="editGoal()"><Plus/>Новая цель</button>
+      <a v-else-if="page==='goals'" class="primary" href="/#start" @click.exact.prevent="go('start')"><Plus/>Новая цель</a>
     </section>
 
-    <div class="layout" v-if="page!==1">
-      <section v-if="!page" class="panel intentions">
-        <div class="panel-title">
-          <h2>Намерения на день</h2>
-          <button class="primary" @click="editTask()"><Plus/>{{goals.length?'Добавить':'Создать цель'}}</button>
+    <section v-if="showIntro && isDay" class="saved panel intro">
+      <div>
+        <h3>Попробуйте на примерах</h3>
+        <p>Поставьте галочку за английский или введите число прочитанных страниц. В разделе «Мои цели» можно изменить или удалить примеры.</p>
+      </div>
+      <a class="subtle" href="/#start" @click.exact.prevent="go('start')"><Plus/>Создать свою цель</a>
+      <button class="icon" title="Скрыть подсказку" @click="dismissIntro"><X/></button>
+    </section>
+    <section v-if="created && isDay" class="saved panel">
+      <div>
+        <h3>План сохранён{{account?'':' на этом устройстве'}}</h3>
+        <p>Первое действие {{created.first===today?'сегодня':'— '+formatDay(created.first)}}. {{created.message}}</p>
+      </div>
+      <button v-if="!account" class="subtle" @click="login()"><Mail/>Синхронизировать</button>
+      <button v-else-if="!account.reminder" class="subtle" @click="openBell"><Bell/>Настроить напоминание</button>
+      <button class="icon" title="Скрыть" @click="created=null"><X/></button>
+    </section>
+    <div class="layout" v-if="page!=='goals'">
+      <DayList v-if="isDay" :list="remaining" :goals="goalMap" :disabled="saving||pending"
+        :day="selected" @log="logEffort" @edit="editTask" @toggle="toggle" @goal="editGoal">
+        <button class="primary" @click="editTask()"><Plus/>{{goals.length?'Добавить':'Создать цель'}}</button>
+      </DayList>
+      <section v-else class="results">
+        <div class="report-heading">
+          <h2>{{monday>today?'План недели':'Итоги по целям'}}</h2>
         </div>
-        <div v-if="!tasks.length" class="empty">
-          <Target :size="36"/>
-          <h3>{{goals.length?'На этот день пока нет намерений':'С чего начнём?'}}</h3>
-          <p>{{goals.length?'Добавьте шаг, который приблизит вас к цели.':'Выберите личную цель и решите, что будете делать для неё каждый день.'}}</p>
-        </div>
-        <div v-for="t in tasks" :key="t.id" class="task" :class="{done:complete(t)}">
-          <button class="check" :aria-pressed="complete(t)" :aria-label="'Выполнено — '+t.title" :disabled="saving||pending" @click="toggle(t)">
-            <Check v-if="complete(t)" :size="16" stroke-width="3"/>
-          </button>
-          <div class="task-body">
-            <button class="task-name" @click="editTask(t)">{{t.title}}</button>
-            <button class="tag" :class="'color'+goalFor(t.goal).icon" @click="editGoal(goalFor(t.goal))">
-              <component :is="icons[goalFor(t.goal).icon]" :size="14"/>{{goalFor(t.goal).title}}
-            </button>
-          </div>
-          <span class="time" v-if="t.time"><Clock3 :size="15"/>{{t.time}}</span>
-          <button class="icon more" :title="'Изменить — '+t.title" @click="editTask(t)"><Ellipsis/></button>
-        </div>
-      </section>
-      <section v-else class="panel results">
-        <div class="panel-title"><h2>Итоги недели</h2><button class="icon" title="Записать итоги" @click="review"><Pencil/></button></div>
-        <p>Выполнено {{weekDone}} из {{weekTotal}} намерений за неделю</p>
-        <div class="chart">
-          <div v-for="d in week" :key="d.key"><span>{{d.count}}/{{d.total}}</span><div class="bar"><i :style="{height:d.progress+'%'}"></i></div>{{d.name}}</div>
-        </div>
-        <h3>Что получилось и что помешало?</h3>
-        <p>{{plan.reviews[monday]?.result || 'Запишите, какие действия приблизили вас к цели.'}}</p>
-        <h3>Что изменить на следующей неделе?</h3>
-        <p>{{plan.reviews[monday]?.adjust || 'Выберите одно изменение и скорректируйте намерения.'}}</p>
-        <button class="primary" @click="review"><Pencil/>{{plan.reviews[monday]?'Изменить итоги':'Подвести итоги'}}</button>
+        <button v-if="unreviewed" class="subtle return-week" @click="selected=addDays(selected,-7)">
+          <ChevronLeft/>Разобрать прошлую неделю
+        </button>
+        <GoalChecks :reports="reports" @check="checkGoal" @review="openReview"/>
       </section>
       <aside>
         <section class="panel calendar">
@@ -268,67 +421,86 @@ function push(enabled) {
             </div>
           </div>
           <div class="week">
-            <button v-for="d in week" :key="d.key" :class="{chosen:d.key===selected}" @click="selected=d.key;page=0" :title="formatDay(d.key)+' · '+d.count+' из '+d.total">
+            <button v-for="d in week" :key="d.key" :class="{chosen:d.key===selected}" @click="go('day',d.key)" :title="formatDay(d.key)+' · с отметками '+d.count+' из '+d.total">
               {{d.name}}<span :style="{'--angle':d.progress+'%'}"><b>{{d.day}}</b></span>
             </button>
           </div>
         </section>
-        <section class="panel summary">
-          <div class="panel-title"><h2>Мои цели</h2><button class="all" @click="go(1)">Все цели <ArrowUpRight :size="17"/></button></div>
-          <button v-if="!goals.length" class="subtle" @click="editGoal()"><Plus/>Новая цель</button>
-          <button v-for="g in goals.slice(0,3)" :key="g.id" class="goal-line" :class="'color'+g.icon" @click="editGoal(g)">
-            <span class="tile"><component :is="icons[g.icon]"/></span>
-            <span class="details"><span class="metric"><strong>{{g.title}}</strong>{{percent(g.value,g.target)}}%</span>
-              <span class="track"><span :style="{width:percent(g.value,g.target)+'%'}"></span></span>
-            </span>
-          </button>
-        </section>
+        <DayList v-if="isDay" finished :list="finished" :goals="goalMap" :disabled="saving||pending"
+          :day="selected" @log="logEffort" @edit="editTask" @toggle="toggle" @goal="editGoal"/>
+        <template v-else>
+          <section class="panel totals">
+            <h2>Проверка результатов</h2>
+            <p>Действия можно пересматривать каждую неделю. Результат проверяйте в своём ритме.</p>
+            <div class="due" v-for="g in goals" :key="g.id">
+              <strong>{{g.title}}</strong>
+              <small>{{automatic(g)?'Автоматически':dueDate(g)?'Следующий замер · '+formatDay(dueDate(g)):cadence(g)}}</small>
+            </div>
+            <button v-if="week.some(d=>d.key===today)" class="all" @click="selected=addDays(selected,-7)">К прошлой неделе <ChevronLeft :size="16"/></button>
+            <button v-else class="all" @click="selected=today">К текущей неделе <ChevronRight :size="16"/></button>
+          </section>
+          <section class="panel notes">
+            <h2>Заметки недели</h2>
+            <p v-if="plan.reviews[monday]?.result">{{plan.reviews[monday].result}}</p>
+            <p v-if="plan.reviews[monday]?.adjust">{{plan.reviews[monday].adjust}}</p>
+            <p v-if="!plan.reviews[monday]?.result && !plan.reviews[monday]?.adjust">Что общего вы заметили за неделю? Что хочется взять с собой в следующую?</p>
+            <button class="subtle" @click="review"><Pencil/>{{plan.reviews[monday]?.result||plan.reviews[monday]?.adjust?'Изменить заметки':'Записать мысли'}}</button>
+          </section>
+        </template>
       </aside>
     </div>
     <section v-else class="goals">
       <article v-for="g in goals" :key="g.id" class="panel" :class="'color'+g.icon">
         <div class="panel-title"><span class="tile"><component :is="icons[g.icon]"/></span><h2>{{g.title}}</h2><button class="icon" title="Изменить цель" @click="editGoal(g)"><Pencil/></button></div>
-        <p>{{g.vision}}</p>
-        <div class="metric">{{g.value}} из {{g.target}} {{g.unit}} <b>{{percent(g.value,g.target)}}%</b></div>
-        <div class="track"><span :style="{width:percent(g.value,g.target)+'%'}"></span></div>
+        <p><span v-if="g.example" class="example-label">Пример</span>{{automatic(g)?'Сумма действий':cadence(g)}}<span v-if="dueDate(g)"> · {{formatDay(dueDate(g))}}</span></p>
+        <div class="metric">{{g.value}} → {{g.target}} {{g.unit}} <b>{{goalProgress(g)}}%</b></div>
+        <div class="track"><span :style="{width:goalProgress(g)+'%'}"></span></div>
         <p>К {{formatDay(g.due,{day:'numeric',month:'long',year:'numeric'})}}</p>
-        <h3>Намерения</h3>
-        <button class="linked" v-for="t in plan.tasks.filter(t=>t.goal===g.id)" :key="t.id" @click="editTask(t)">
-          <Repeat2 :size="16"/>{{t.title}}<ChevronRight :size="16"/>
+        <button class="all" v-if="!automatic(g)" @click="measureNow(g)">Записать результат <Pencil :size="15"/></button>
+        <h3>Действия</h3>
+        <p v-if="automatic(g) && !activeTasks(g).some(t=>contributes(t,g))">Для автоматического подсчёта добавьте действие с количеством в единицах цели ({{g.unit}}).</p>
+        <button class="linked" v-for="t in currentTasks(g)" :key="t.id" @click="editTask(t)">
+          <Repeat2 :size="16"/><span>{{t.title}}<small v-if="t.effort">{{t.effort.amount}} {{t.effort.unit}} {{automatic(g) && !contributes(t,g)?'· отдельно от суммы':''}}</small><small v-if="t.until">До {{formatDay(t.until)}} включительно</small></span><ChevronRight :size="16"/>
         </button>
-        <button class="subtle" @click="editTask(null,g.id)"><Plus/>Добавить намерение</button>
+        <details v-if="plannedTasks(g).length">
+          <summary>Будущие изменения · {{plannedTasks(g).length}}</summary>
+          <button class="linked" v-for="t in plannedTasks(g)" :key="t.id" @click="editTask(t)">{{t.title}} · с {{formatDay(t.start)}}<ChevronRight :size="16"/></button>
+        </details>
+        <button class="subtle" @click="editTask(null,g.id)"><Plus/>Добавить действие</button>
       </article>
       <div v-if="!goals.length" class="panel empty"><h2>Поставьте первую цель</h2><p>Опишите, куда хотите прийти, как измерите результат и что будете делать каждый день.</p></div>
     </section>
     <footer v-if="!account"><span>Гостевой план · {{!plan.goals.length?'Только на этом устройстве':'Сохраняется на этом устройстве'}}</span>
       <button v-if="plan.goals.length" @click="show('reset')">Начать с чистого листа</button>
     </footer>
+    </template>
   </main>
 
-  <dialog ref="modal" @cancel.prevent="close" @click.self="close">
+  <dialog ref="modal" :class="{wide:dialog==='weekly'}" @cancel.prevent="close" @click.self="close">
     <div class="modal">
       <button class="icon close" title="Закрыть" @click="close"><X/></button>
+      <WeeklyReview v-if="dialog==='weekly'" :info="reviewed" :saving="saving" :save="commitReview"/>
       <form v-if="dialog==='task'||dialog==='goal'" @submit.prevent="saveItem">
-        <h2>{{dialog==='goal'?(draft.id?'Изменить цель':'Новая цель'):(draft.id?'Изменить намерение':'Новое намерение')}}</h2>
+        <h2>{{dialog==='goal'?(draft.id?'Изменить цель':'Новая цель'):(draft.id?'Изменить действие':'Новое действие')}}</h2>
         <template v-if="dialog==='goal'">
           <label>Цель<input autofocus required v-model.trim="draft.title" maxlength="70" placeholder="Пробежать полумарафон"></label>
-          <label>Зачем мне это?<textarea v-model.trim="draft.vision" maxlength="400" placeholder="Каким я хочу видеть своё будущее?"></textarea></label>
+          <details v-if="draft.vision||draft.obstacle||draft.approach">
+            <summary>Прежние заметки о цели</summary>
+            <p>{{draft.vision}}</p><p>{{draft.obstacle}}</p><p>{{draft.approach}}</p>
+          </details>
           <div class="choices"><button type="button" v-for="(icon,i) in icons" :key="i" class="tile" :class="['color'+i,{picked:draft.icon===i}]" @click="draft.icon=i" :aria-label="'Значок '+(i+1)"><component :is="icon"/></button></div>
-          <div class="fields">
-            <label>Сейчас<input type="number" step="any" min="0" max="1000000000" required v-model.number="draft.value"></label>
-            <label>Цель<input type="number" step="any" min="0.001" max="1000000000" required v-model.number="draft.target"></label>
-            <label>Единица<input required v-model.trim="draft.unit" maxlength="18"></label>
-          </div>
-          <label>Срок<input type="date" required v-model="draft.due"></label>
-          <p>Обновляйте результат в поле «Сейчас». Намерения учитываются отдельно.</p>
+          <MeasurementFields v-model="draft" :today="today" editing :measured="measured(draft.id)" :current="resultAt(plan,draft,today)"/>
+          <p v-if="automatic(draft) && !plan.tasks.some(t=>contributes(t,draft))">Пока нет действий в единицах цели. После сохранения добавьте действие с объёмом «{{draft.unit}}».</p>
         </template>
         <template v-else>
           <label>Что я сделаю?<input autofocus required v-model.trim="draft.title" maxlength="130" placeholder="Например, пройду 5 000 шагов"></label>
-          <label>Для какой цели?<select v-model="draft.goal"><option v-for="g in goals" :key="g.id" :value="g.id">{{g.title}}</option></select></label>
+          <label>Для какой цели?<select v-model="draft.goal" :disabled="!!draft.entries || !!draft.done.length" @change="syncActionUnit"><option v-for="g in goals" :key="g.id" :value="g.id">{{g.title}}</option></select></label>
           <div class="fields">
-            <label>Дата начала<input type="date" required v-model="draft.start"></label>
+            <label>Дата начала<input type="date" required v-model="draft.start" :disabled="!!draft.until || !!draft.entries || !!draft.done.length"></label>
             <label>Время<input type="time" v-model="draft.time"></label>
           </div>
+          <EffortFields v-model="draft.effort" :entries="draft.entries" :unit="sumUnit"/>
+          <p v-if="automatic(taskGoal) && draft.effort && !sumUnit">Единицы отличаются от цели. Этот объём учитывается отдельно.</p>
           <div>Повторение</div>
           <div class="choices">
             <button v-for="(day,i) in weekdays" :key="i" type="button" :class="{picked:draft.days.includes(i)}" @click="draft.days=draft.days.includes(i)?draft.days.filter(d=>d!==i):[...draft.days,i]">{{day}}</button>
@@ -337,19 +509,49 @@ function push(enabled) {
         </template>
         <div class="actions">
           <button v-if="draft.id" type="button" class="danger icon" title="Удалить" @click="show('remove')"><Trash2/></button>
-          <button class="primary" :disabled="saving">{{dialog==='goal'&&!draft.id?'Сохранить и добавить намерение':'Сохранить'}}</button>
+          <button class="primary" :disabled="saving">Сохранить</button>
         </div>
       </form>
+      <form v-if="dialog==='log'" @submit.prevent="saveEffort">
+        <h2>{{draft.title}}</h2>
+        <p>{{formatDay(draft.key)}} · План на день — {{draft.target}} {{draft.unit}}</p>
+        <label>Всего за день, {{draft.unit}}
+          <input autofocus type="number" required min="0" max="1000000" step="any" v-model.number="draft.actual" @focus="$event.target.select()">
+        </label>
+        <p>{{draft.actual >= draft.target ? 'Действие перейдёт в «Сделано».' : 'Сохраним прогресс. Когда достигнете плана, действие перейдёт в «Сделано».'}}</p>
+        <button class="primary" :disabled="saving">Сохранить</button>
+      </form>
+      <form v-if="dialog==='measure'" @submit.prevent="saveCheck">
+        <h2>{{goalMap.get(draft.goal).title}}</h2>
+        <p>Сейчас · {{goalMap.get(draft.goal).value}} {{draft.unit}}</p>
+        <label>Новый результат, {{draft.unit}}
+          <input autofocus required type="number" step="any" min="0" v-model.number="draft.actual" @focus="$event.target.select()">
+        </label>
+        <p>Повторный ввод обновит результат за эту неделю.</p>
+        <button class="primary" :disabled="saving">Сохранить</button>
+      </form>
+      <form v-if="dialog==='check'" @submit.prevent="saveCheck">
+        <h2>{{goalMap.get(draft.goal).title}}</h2>
+        <p>Неделя с {{formatDay(draft.week)}} · укажите общий результат на момент проверки.</p>
+        <div class="fields">
+          <label>Ориентир, {{draft.unit}}<input type="number" step="any" min="0" v-model.number="draft.expected"></label>
+          <label>Результат, {{draft.unit}}<input autofocus type="number" step="any" min="0" :disabled="draft.week>today" v-model.number="draft.actual" placeholder="Позже"></label>
+        </div>
+        <p>Ориентир можно пропустить. Повторный замер обновит результат за эту неделю.</p>
+        <label>Что повлияло на результат?<textarea v-model.trim="draft.lesson" maxlength="400"></textarea></label>
+        <label>Что продолжу или изменю?<textarea v-model.trim="draft.adjust" maxlength="400"></textarea></label>
+        <button class="primary" :disabled="saving">Сохранить</button>
+      </form>
       <form v-if="dialog==='review'" @submit.prevent="saveReview">
-        <h2>Итоги недели</h2>
+        <h2>Заметки недели</h2>
         <label>Что получилось и что помешало?<textarea autofocus maxlength="1000" v-model="draft.result"></textarea></label>
         <label>Что изменить на следующей неделе?<textarea maxlength="1000" v-model="draft.adjust"></textarea></label>
         <button class="primary" :disabled="saving">Сохранить</button>
       </form>
       <template v-if="dialog==='remove'||dialog==='reset'">
         <h2>{{dialog==='reset'?'Очистить гостевой план?':'Удалить «'+draft.title+'»?'}}</h2>
-        <p>{{dialog==='reset'?'Все локальные цели, намерения и итоги будут удалены.':draft.unit?'Удалятся также связанные намерения и все отметки.':'Удалятся все повторы этого намерения и отметки.'}}</p>
-        <div class="actions"><button @click="close">Отмена</button><button class="primary" @click="dialog==='reset'?change(p=>Object.assign(p,blank())).then(ok=>ok&&close()):remove()">Удалить</button></div>
+        <p>{{dialog==='reset'?'Все локальные цели, действия и итоги будут удалены.':draft.unit?'Удалятся также связанные действия и все отметки.':'Удалятся все повторы этого действия и отметки.'}}</p>
+        <div class="actions"><button @click="close">Отмена</button><button class="primary" @click="dialog==='reset'?resetGuest():remove()">Удалить</button></div>
       </template>
       <form v-if="dialog==='login'" @submit.prevent="sendCode">
         <h2>Вход или регистрация</h2>
@@ -366,19 +568,19 @@ function push(enabled) {
       </form>
       <template v-if="dialog==='account'">
         <h2>Мой аккаунт</h2><b>{{account?.email}}</b>
-        <p>Цели, намерения и итоги синхронизируются между устройствами. Тема и уведомления настраиваются отдельно.</p>
+        <p>Цели, действия и итоги синхронизируются между устройствами. Тема и уведомления настраиваются отдельно.</p>
         <button class="subtle" @click="openBell"><Bell/>Уведомления</button>
         <button @click="logout" :disabled="busy"><LogOut :size="17"/>Выйти на этом устройстве</button>
       </template>
       <template v-if="dialog==='import'">
         <h2>Перенести гостевой план?</h2>
-        <p>В аккаунт попадут все цели, намерения и отметки с этого устройства, включая примеры.</p>
+        <p>В аккаунт попадут все цели, действия и отметки с этого устройства.</p>
         <button class="primary" :disabled="saving" @click="importGuest">Перенести</button>
-        <button @click="finishLogin">Начать с пустого плана</button>
+        <button @click="finishLogin">Оставить стартовые примеры</button>
       </template>
       <form v-if="dialog==='push'" @submit.prevent="push(true)">
         <h2>Уведомления</h2>
-        <p>Ежедневное напоминание о намерениях на этом устройстве.</p>
+        <p>Ежедневное напоминание о плане на этом устройстве.</p>
         <template v-if="canPush">
           <label>Время напоминания<input type="time" required v-model="reminder"></label>
           <p>Часовой пояс — {{localZone}}</p>
