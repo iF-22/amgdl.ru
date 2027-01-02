@@ -1,8 +1,9 @@
 <script setup>
 import SwitchField from './ui/SwitchField.vue'
+import { motionAllowed, tiltAvailable, tiltEnabled, tiltIssue, toggleTilt } from './ui/sceneTilt'
 import Modal from './ui/Modal.vue'
 import { ref, watch, nextTick } from 'vue'
-import { Sun, Target, ChartNoAxesColumn, Ellipsis, BookOpen, UserRound, Bell, Moon, CircleHelp, ChevronRight, Plus, ArrowUp } from 'lucide-vue-next'
+import { Sun, Target, ChartNoAxesColumn, Ellipsis, BookOpen, UserRound, Bell, Moon, Smartphone, CircleHelp, ChevronRight, Plus, ArrowUp } from 'lucide-vue-next'
 import { sections } from './navigation'
 
 const props = defineProps({ page: String, account: Object, pending: Boolean, demo:Boolean })
@@ -62,6 +63,12 @@ watch(() => props.page, () => { expanded.value = false })
         <SwitchField :model-value="dark" @update:model-value="toggleTheme">
           <Moon/>Тёмная тема
         </SwitchField>
+        <template v-if="dark && tiltAvailable && motionAllowed">
+          <SwitchField :model-value="tiltEnabled" @update:model-value="toggleTilt">
+            <Smartphone/>Параллакс при наклоне
+          </SwitchField>
+          <p v-if="tiltIssue" role="status">{{tiltIssue}}</p>
+        </template>
         <a v-if="page!=='help'" href="/help/" :target="page==='start' ? '_blank' : undefined" rel="noopener" @click="expanded=false">
           <CircleHelp/>О методике<ChevronRight/>
         </a>

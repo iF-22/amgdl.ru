@@ -1,5 +1,6 @@
 <script setup>
 import ConfirmDialog from './ui/ConfirmDialog.vue'
+import NightScene from './ui/NightScene.vue'
 import VersionConflict from './ui/VersionConflict.vue'
 import { goalText, quantity } from './format'
 import { rekaConfig } from './ui/rekaConfig'
@@ -415,7 +416,7 @@ async function pushSaved(message) {
     </section>
     <VersionConflict v-if="!demo && conflict" title="План изменён на другом устройстве" :busy="saving" @resolve="resolve"/>
     <section v-else-if="!pending && !demo && !account" class="welcome">
-      <header class="hero compact"><h1>С чего начнём?</h1></header>
+      <header class="hero compact"><NightScene/><h1>С чего начнём?</h1></header>
       <div class="panel">
         <h2>Создайте первую цель</h2>
         <p>Выберите, чего хотите достичь, и наметьте первый шаг на каждый день.</p>
@@ -431,6 +432,7 @@ async function pushSaved(message) {
       :goals="goals" :initial="plan.guide" :saving="saving||!!conflict" :store="storeStep" :finish="finishGuide" @leave="leaveGuide"/>
     <template v-else-if="!pending">
     <section class="hero compact" :class="{'plan-hero':page!=='goals'}">
+      <NightScene/>
       <h1>{{sections[page]}}</h1>
       <a v-if="page==='goals' && !demo" class="primary" href="/#start" @click.exact.prevent="go('start')"><Plus/>Новая цель</a>
     </section>

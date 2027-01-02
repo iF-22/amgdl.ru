@@ -15,6 +15,7 @@ import FrequencyField from './FrequencyField.vue'
 import { intervals } from './notifications'
 import MeasurementFields from './MeasurementFields.vue'
 import GoalName from './ui/GoalName.vue'
+import NightScene from './ui/NightScene.vue'
 import TextField from './ui/TextField.vue'
 import NumberField from './ui/NumberField.vue'
 import OptionGroup from './ui/OptionGroup.vue'
@@ -129,6 +130,7 @@ useFieldVisibility(()=>fields.value?.$el)
         </button>
       </header>
       <section class="hero">
+        <NightScene/>
         <h1>Дизайн-система</h1>
         <p>Проверьте, как работают кнопки, поля и окна. Примеры не меняют ваш план.</p>
       </section>

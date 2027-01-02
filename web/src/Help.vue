@@ -1,5 +1,6 @@
 <script setup>
 import PlanNav from './PlanNav.vue'
+import NightScene from './ui/NightScene.vue'
 import { ArrowRight, BookOpen, Languages } from 'lucide-vue-next'
 const terms = [
   ['True North','Долгосрочное направление развития','Ориентир для выбора цели'],
@@ -12,7 +13,7 @@ const terms = [
 <template>
   <PlanNav page="help"/>
   <main class="shell">
-    <section class="hero compact"><span>Хосин Канри</span><h1>О методике</h1></section>
+    <section class="hero compact"><NightScene/><span>Хосин Канри</span><h1>О методике</h1></section>
     <article>
       <h2>Как связать цель с каждым днём</h2>
       <p>Хосин Канри помогает выбрать важное направление, поставить измеримую цель и проверять, приближают ли к ней ваши действия. В Амигдале мы адаптировали этот подход для личных планов.</p>
