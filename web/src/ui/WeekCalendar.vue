@@ -1,63 +1,77 @@
 <script setup>
-import { ref } from 'vue'
+import { computed } from 'vue'
 import { ToggleGroupRoot, ToggleGroupItem } from 'reka-ui'
-import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
-const props = defineProps({week:Array, today:String, selected:String, title:String, swipeable:Boolean})
-const emit = defineEmits(['shift','pick'])
-const drag = ref(0)
-let start
+import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-vue-next'
+import { addDays, formatDay, mondayOf, parseDay, weekdays } from '../plan'
+import { weekRange } from '../format'
+import DatePicker from './DatePicker.vue'
+import { useCalendarSwipe } from './useCalendarSwipe'
 
-function cancel() {
-  start = null
-  drag.value = 0
+const props = defineProps({
+  today:{type:String,required:true}, completion:{type:Function,required:true}, opensDay:Boolean
+})
+const selected = defineModel({type:String,required:true})
+const monday = defineModel('monday',{type:String,required:true})
+const emit = defineEmits(['pick'])
+const week = computed(()=>weekdays.map((name,i)=>{
+  const key = addDays(monday.value,i)
+  const {total,done,partial,progress} = props.completion(key)
+  const summary = total
+    ? progress+'% плана · Сделано '+done+' из '+total+(partial?' · В процессе '+partial:'')
+    : 'Нет запланированных действий'
+  const label = (key===props.today?'Сегодня, ':'')+formatDay(key)+' · '+summary
+  return {name,key,day:parseDay(key).getDate(),progress,label}
+}))
+// Thursday belongs to the month that contains most of the visible week.
+const initialDay = computed(()=>mondayOf(selected.value)===monday.value ? selected.value : addDays(monday.value,3))
+const fullDate = key=>formatDay(key,{day:'numeric',month:'long',year:'numeric'})
+const period = computed(()=>fullDate(monday.value)+' — '+fullDate(addDays(monday.value,6)))
+
+// Paging changes only the visible week. Picking a date changes the plan in view.
+function shift(offset) {
+  monday.value = addDays(monday.value,offset*7)
 }
-function begin(event) {
-  cancel()
-  if (props.swipeable && event.touches.length===1) start = event.touches[0]
+function choose(day) {
+  selected.value = day
+  monday.value = mondayOf(day)
 }
-function move(event) {
-  if (!start) return
-  if (event.touches.length!==1) return cancel()
-  const dx = event.touches[0].clientX-start.clientX
-  const dy = event.touches[0].clientY-start.clientY
-  if (Math.max(Math.abs(dx),Math.abs(dy))<10) return
-  if (Math.abs(dx)<Math.abs(dy)*1.5) return cancel()
-  drag.value = Math.max(-36,Math.min(36,dx/3))
+function pick(day) {
+  choose(day)
+  emit('pick',day)
 }
-function end(event) {
-  if (!start) return
-  const dx = event.changedTouches[0].clientX-start.clientX
-  const dy = event.changedTouches[0].clientY-start.clientY
-  const shift = Math.abs(dx)>=40 && Math.abs(dx)>=Math.abs(dy)*1.5
-  // A swipe starting on a day or arrow must not also tap that button.
-  if ((drag.value || shift) && event.cancelable) event.preventDefault()
-  cancel()
-  if (!shift) return
-  const direction = dx<0 ? 1 : -1
-  emit('shift',direction)
+const {drag, swipe} = useCalendarSwipe((offset, calendar)=>{
+  shift(offset)
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    event.currentTarget.querySelector('.week').animate([
-      {transform:`translateX(${direction*36}px)`,opacity:.55},
+    calendar.querySelector('.week').animate([
+      {transform:'translateX('+offset*36+'px)',opacity:.55},
       {transform:'translateX(0)',opacity:1}
-    ],{duration:170,easing:'ease-out'})
+    ], {duration:170,easing:'ease-out'})
   }
-}
+})
 </script>
 
 <template>
-  <section class="panel calendar" :class="{swipeable}" @touchstart.passive="begin"
-    @touchmove.passive="move" @touchend="end" @touchcancel="cancel">
-    <div class="panel-title">
-      <h2>{{title}}</h2>
-      <div class="arrows">
-        <button class="icon" title="Предыдущая неделя" @click="$emit('shift',-1)"><ChevronLeft/></button>
-        <button class="icon" title="Следующая неделя" @click="$emit('shift',1)"><ChevronRight/></button>
-      </div>
+  <section class="panel calendar" aria-label="Календарь" v-on="swipe">
+    <div class="week-nav">
+      <button type="button" class="icon" title="Предыдущая неделя" @click="shift(-1)"><ChevronLeft/></button>
+      <DatePicker label="Выбрать дату" :today="today" :initial-day="initialDay"
+        :model-value="selected" @update:model-value="choose">
+        <template #trigger>
+          <button type="button" class="date-label" :aria-label="'Выбрать дату, '+period">
+            <span aria-live="polite" aria-atomic="true">
+              <span class="full">{{weekRange(monday,today)}}</span>
+              <span class="brief">{{weekRange(monday,today,true)}}</span>
+            </span>
+            <ChevronDown :size="16" aria-hidden="true"/>
+          </button>
+        </template>
+      </DatePicker>
+      <button type="button" class="icon" title="Следующая неделя" @click="shift(1)"><ChevronRight/></button>
     </div>
     <ToggleGroupRoot type="single" :model-value="selected" orientation="horizontal" class="week" aria-label="Дни недели"
       :style="drag ? {transform:'translateX('+drag+'px)'} : undefined">
       <ToggleGroupItem v-for="d in week" :key="d.key" :value="d.key" :aria-current="d.key===today?'date':undefined"
-        @click="$emit('pick',d.key)" :title="d.label" :aria-label="d.name+' '+d.label">
+        @click="pick(d.key)" :title="d.label" :aria-label="d.name+' '+d.label+(opensDay?' · Открыть Мой день':'')">
         {{d.name}}<span :style="{'--angle':d.progress+'%'}"><b>{{d.day}}</b></span>
       </ToggleGroupItem>
     </ToggleGroupRoot>
@@ -65,5 +79,30 @@ function end(event) {
 </template>
 
 <style scoped>
-.swipeable{touch-action:pan-y pinch-zoom;overflow:hidden;-webkit-user-select:none;user-select:none}
+.panel.calendar{
+  container-type:inline-size;padding:var(--gap-sm) var(--gap-sm) var(--gap-lg);
+  touch-action:pan-y pinch-zoom;overflow:hidden;-webkit-user-select:none;user-select:none
+}
+.week-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center}
+.week-nav .icon{width:44px;height:44px;color:var(--muted)}
+.date-label{
+  width:100%;min-height:44px;border-radius:var(--radius);gap:var(--gap-xs);
+  font-size:var(--input);font-weight:750;line-height:1.3;letter-spacing:-.4px
+}
+.date-label:hover{background:var(--soft)}
+.date-label svg{color:var(--muted)}
+.brief{display:none}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin-top:6px}
+.week button{min-width:0;flex-direction:column;gap:var(--gap-sm);padding:2px 0 6px;color:var(--muted);font-size:var(--caption);border-radius:var(--radius)}
+.week span{border-radius:50%;display:grid;place-items:center;width:min(34px,93%);aspect-ratio:1;background:conic-gradient(var(--progress) var(--angle),var(--track) 0)}
+.week b{border-radius:50%;display:grid;place-items:center;background:var(--paper);color:var(--ink);width:calc(100% - 6px);aspect-ratio:1;font-size:var(--label);font-weight:650}
+.week [aria-pressed=true],.week button:hover{color:var(--accent)}
+.week [aria-pressed=true] b{color:var(--accent);background:var(--tint);font-weight:800;box-shadow:inset 0 0 0 2px currentColor}
+.week [aria-current=date]{position:relative;color:var(--today);font-weight:800}
+.week [aria-current=date]::after{content:'';position:absolute;bottom:-3px;left:calc(50% - 3px);width:6px;height:6px;border-radius:50%;background:var(--today)}
+@container(max-width:320px){
+  .date-label{font-size:var(--body)}
+  .full{display:none}
+  .brief{display:inline}
+}
 </style>

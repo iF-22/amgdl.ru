@@ -1,10 +1,9 @@
 import { quantity } from './format.js'
-import { addDays, weekday, isDone, occurs, effortOn, effortSummary, weekdays, formatDay } from './plan.js'
+import { addDays, mondayOf, weekday, isDone, occurs, effortOn, effortSummary, weekdays, formatDay } from './plan.js'
 
 import { automatic, checkOnOrAfter, resultAt, clash, duplicateMessage } from './measurement.js'
 
 export const hasValue = value => typeof value === 'number' && Number.isFinite(value)
-export const mondayOf = key => addDays(key, -weekday(key))
 export const actions = {
   keep: 'Оставить как есть', edit: 'Изменить нагрузку или время',
   replace: 'Заменить действие', add: 'Добавить действие'

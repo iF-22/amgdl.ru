@@ -16,6 +16,8 @@ async function changeDate(page, trigger) {
     await trigger.click()
     const calendar = page.locator('.modal.picker')
     await expect(calendar.locator('.cal-day')).toHaveCount(42)
+    // The opening sheet moves as a whole. Compare the grid once it has arrived.
+    await calendar.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)))
     await stationary(calendar,'.cal-head, .cal-head button, table, .cal-day',async()=>{
       for(let i=0;i<5;i++) await click(page,'Следующий месяц')
       await click(page,'Предыдущий месяц')
@@ -146,9 +148,7 @@ for (const [width,height] of [[320,568],[390,844],[1280,950]]) {
       await click(page,'Сохранить')
       await expect(button(page,'За день · 4,5 из 10 страниц')).toBeVisible()
       await page.evaluate(()=>window.scrollTo(0,0))
-      await stationary(page.locator('body'),'.date button,h1,.day-status,.calendar,.arrows button',async()=>{
-        await click(page,'Назад')
-        await click(page,'Вперёд')
+      await stationary(page.locator('body'),'h1,.day-status,.calendar,.week-nav button,.week button,.report-heading',async()=>{
         await click(page,'Следующая неделя')
         await click(page,'Предыдущая неделя')
       })
@@ -296,11 +296,11 @@ test('восстановление, ошибка и редактирование
   }
 })
 
-test('клавиатура, даты в шапке и прокрутка заметок внутри поля',async({page})=>{
+test('клавиатура, выбор месяца и прокрутка заметок внутри поля',async({page})=>{
   await page.setViewportSize({width:375,height:812})
   await page.goto(site+'/#demo')
   await expect(page.locator('.week')).toBeVisible()
-  await stationary(page.locator('main'),'.date button,.week button,.arrows button',async()=>{
+  await stationary(page.locator('main'),'.week-nav button,.week button,.calendar,.hero',async()=>{
     await changeDate(page,button(page,/Выбрать дату/))
     await page.locator('.week button').last().click()
     await click(page,'Предыдущая неделя')
@@ -316,6 +316,7 @@ test('клавиатура, даты в шапке и прокрутка зам�
   await page.keyboard.press('Escape')
   await click(page,/Выбрать дату/)
   await expect(page.locator('.cal-day:focus')).toHaveCount(1)
+  await page.locator('.modal.picker').evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)))
   await stationary(page.locator('.modal.picker'),'.cal-head, .cal-day',async()=>{
     await page.keyboard.press('PageDown')
     await page.keyboard.press('ArrowRight')

@@ -1,39 +1,57 @@
 <script setup>
-import { computed, ref, useId } from 'vue'
+import { computed, ref, shallowRef, useId, watch } from 'vue'
 import { parseDate } from '@internationalized/date'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { Label, CalendarRoot, CalendarHeader, CalendarHeading, CalendarPrev, CalendarNext, CalendarGrid,
   CalendarGridHead, CalendarGridBody, CalendarGridRow, CalendarHeadCell, CalendarCell, CalendarCellTrigger } from 'reka-ui'
 import { formatDay } from '../plan'
 import Modal from './Modal.vue'
+import { useCalendarSwipe } from './useCalendarSwipe'
 
-const props = defineProps({label:String, min:String, max:String, disabled:Boolean, caption:String})
-const date = defineModel({type:String, required:true})
+const props = defineProps({
+  modelValue:{type:String,required:true}, label:String, min:String, max:String, disabled:Boolean,
+  today:String, initialDay:String
+})
+const emit = defineEmits(['update:modelValue'])
+const date = computed(()=>props.modelValue)
 const open = ref(false)
 const id = useId()
-const display = computed(()=>props.caption || (date.value
-  ? formatDay(date.value,{day:'numeric',month:'long',year:'numeric'}).replace(' г.','') : 'Укажите дату'))
+const display = computed(()=>date.value
+  ? formatDay(date.value,{day:'numeric',month:'long',year:'numeric'}).replace(' г.','') : 'Укажите дату')
 const shortDate = computed(()=>date.value && formatDay(date.value,{day:'2-digit',month:'2-digit',year:'numeric'}))
 const outOfRange = computed(()=>!date.value || (props.min && date.value<props.min) || (props.max && date.value>props.max))
+// Navigation can start in a different month from the selected date.
+// Keep paging local to the dialog until a day is explicitly picked.
+const cursor = shallowRef()
+watch(open, visible=>{
+  if (visible && props.today) cursor.value=parseDate(props.initialDay || date.value)
+})
+const { swipe } = useCalendarSwipe(months=>{cursor.value=cursor.value.add({months})})
+
 function pick(day) {
-  date.value = day.toString()
+  // Picking the same day again also brings its week back into view.
+  emit('update:modelValue',day.toString())
   open.value = false
   document.getElementById(id)?.dispatchEvent(new Event('input',{bubbles:true}))
 }
 </script>
 
 <template>
-  <div :class="caption?'period':'field'">
-    <Label v-if="!caption" :for="id">{{label}}</Label>
-    <Modal v-model:open="open" :title="label" size="picker">
+  <div :class="$slots.trigger?'period':'field'">
+    <Label v-if="!$slots.trigger" :for="id">{{label}}</Label>
+    <Modal v-model:open="open" :title="label" :size="today?'picker month-picker':'picker'">
       <template #trigger>
-        <button type="button" :id="id" :class="caption?'date-label':'control'" :disabled="disabled"
-          :aria-label="label+', '+display" :aria-invalid="!!outOfRange">
-          <CalendarDays :size="17"/><span class="long-date">{{display}}</span>
-          <span v-if="!caption" class="short-date">{{shortDate || display}}</span>
-        </button>
+        <slot name="trigger">
+          <button type="button" :id="id" class="control" :disabled="disabled"
+            :aria-label="label+', '+display" :aria-invalid="!!outOfRange">
+            <CalendarDays :size="17"/><span class="long-date">{{display}}</span>
+            <span class="short-date">{{shortDate || display}}</span>
+          </button>
+        </slot>
       </template>
       <CalendarRoot v-slot="{grid,weekDays}" locale="ru-RU" :week-starts-on="1" weekday-format="short" fixed-weeks :calendar-label="label"
+        :placeholder="today?cursor:undefined" @update:placeholder="cursor=$event"
+        v-on="today?swipe:{}" :class="{'month-navigation':today}"
         :model-value="date?parseDate(date):null" :min-value="min?parseDate(min):undefined"
         :max-value="max?parseDate(max):undefined" prevent-deselect @update:model-value="pick">
         <CalendarHeader class="cal-head">
@@ -54,13 +72,14 @@ function pick(day) {
           </CalendarGridBody>
         </CalendarGrid>
       </CalendarRoot>
+      <button v-if="today" type="button" class="subtle calendar-today" @click="pick(today)">Сегодня</button>
     </Modal>
   </div>
 </template>
 
 <style scoped>
 .field{container-type:inline-size}
-.date-label{width:100%;font-weight:700;height:38px;line-height:1.35}
+.period{min-width:0}
 .control{white-space:nowrap;font-variant-numeric:tabular-nums}
 .short-date{display:none}
 @container(max-width:205px){
@@ -85,5 +104,12 @@ td{padding:1px}
   .cal-day{height:clamp(28px,calc((100dvh - 200px) / 6),46px)}
   @media(max-height:460px){th{height:24px}.cal-head{height:32px}}
 }
-@media(max-width:540px){.date-label svg{display:none}}
+.month-navigation{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+.month-navigation .cal-day{height:clamp(28px,calc((100dvh - 242px)/6),42px)}
+.month-navigation th{height:32px}
+.calendar-today{color:var(--accent)}
+@media(prefers-reduced-motion:no-preference) and (max-width:735px){
+  :global(.modal.month-picker[data-state=open]){animation:month-in .18s ease-out}
+}
+@keyframes month-in{from{transform:translateY(32px);opacity:0}}
 </style>

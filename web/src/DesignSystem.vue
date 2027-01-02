@@ -2,7 +2,7 @@
 import { ref, watch, watchEffect, onUnmounted, provide } from 'vue'
 import { ConfigProvider, DialogTitle } from 'reka-ui'
 import { Check, Moon, Sun, RotateCcw, Pencil, Trash2, BookOpen, CalendarDays } from 'lucide-vue-next'
-import { dateKey, addDays, icons, formatDay } from './plan'
+import { dateKey, addDays, icons, formatDay, mondayOf, weekday } from './plan'
 import { targetIssue } from './measurement'
 import { goalText } from './format'
 import DayAmount from './DayAmount.vue'
@@ -22,6 +22,7 @@ import SwitchField from './ui/SwitchField.vue'
 import ChoiceField from './ui/ChoiceField.vue'
 import DayPicker from './ui/DayPicker.vue'
 import DatePicker from './ui/DatePicker.vue'
+import WeekCalendar from './ui/WeekCalendar.vue'
 import TimeField from './ui/TimeField.vue'
 import Modal from './ui/Modal.vue'
 import PlanForm from './ui/PlanForm.vue'
@@ -49,6 +50,12 @@ small.addEventListener('change',readTokens)
 onUnmounted(()=>small.removeEventListener('change',readTokens))
 
 const today = dateKey(new Date())
+const calendarDay = ref(today)
+const calendarMonday = ref(mondayOf(today))
+function exampleCompletion(key) {
+  const progress = key>today ? 0 : key===today ? 60 : [100,40,100,80,100,60,0][weekday(key)]
+  return {total:1, done:Number(progress===100), partial:Number(progress>0 && progress<100), progress}
+}
 const example = {title:'Прочитать книгу',icon:2,mode:'sum',baseline:0,target:300,unit:'страниц',
   due:addDays(today,30),frequency:'week',firstCheck:addDays(today,7)}
 const saved = ref({...example})
@@ -115,7 +122,7 @@ useFieldVisibility(()=>fields.value?.$el)
       <header class="masthead">
         <div class="brand"><img src="/mark.svg" alt="" width="32" height="32">Амигдала</div>
         <nav aria-label="Разделы дизайн-системы">
-          <a href="#base">Основы</a><a href="#components">Компоненты</a><a href="#forms">Формы</a>
+          <a href="#base">Основы</a><a href="#components">Компоненты</a><a href="#calendar">Календарь</a><a href="#forms">Формы</a>
         </nav>
         <button class="subtle compact-action" @click="dark=!dark">
           <component :is="dark?Sun:Moon"/>{{dark?'Светлая тема':'Тёмная тема'}}
@@ -198,6 +205,15 @@ useFieldVisibility(()=>fields.value?.$el)
           <FrequencyField v-model="frequency"/>
         </section>
       </div>
+
+      <section id="calendar" class="pair calendar-example">
+        <div>
+          <h2>Календарь</h2>
+          <p class="hint">Стрелки и свайпы листают недели. Выбранный день меняется только при выборе даты. Нажмите на диапазон, чтобы открыть месяц.</p>
+          <p role="status">Выбрано · {{formatDay(calendarDay,{day:'numeric',month:'long',year:'numeric'})}}</p>
+        </div>
+        <WeekCalendar v-model="calendarDay" v-model:monday="calendarMonday" :today="today" :completion="exampleCompletion"/>
+      </section>
 
       <section id="forms" class="panel">
         <h2>Поля и проверка</h2>
@@ -289,7 +305,9 @@ nav{gap:var(--gap-2xl);font-size:var(--label)}
 .hero p{max-width:min(42%,350px);font-weight:600}
 .pair,.demo-form,.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap-2xl)}
 [id]{scroll-margin-top:var(--gap-lg)}
-.panel,.sample,.specimen{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--gap-lg)}
+.calendar-example{align-items:center}
+.calendar-example p{margin-top:var(--gap-sm)}
+.panel:not(.calendar),.sample,.specimen{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--gap-lg)}
 .panel h2+.hint{margin-top:-8px}
 .swatches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap-lg) var(--gap-md);font-size:var(--caption)}
 .swatches div>div{height:46px;border-radius:var(--radius);box-shadow:inset 0 0 0 1px #80808028;margin-bottom:6px}

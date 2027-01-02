@@ -1,6 +1,5 @@
-import { addDays, blank, recordEffort } from '../src/plan.js'
+import { addDays, mondayOf, blank, recordEffort } from '../src/plan.js'
 import { newGuide, appendGuide } from '../src/guide.js'
-import { mondayOf } from '../src/review.js'
 
 // Weekly manual goals from the original planner, with full and partial practice.
 const examples = [

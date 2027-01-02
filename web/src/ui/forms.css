@@ -148,3 +148,10 @@ input:user-invalid,textarea:user-invalid,.field :is(button,input,textarea)[aria-
 @media(max-width:359px){
   .schedule-fields{grid-template-columns:minmax(0,1fr)}
 }
+
+.modal.month-picker{--pad:16px;gap:var(--gap-md)}
+@media(max-width:374px){
+  .modal.month-picker{padding-inline:6px}
+  .modal.month-picker h2{padding-left:10px}
+  .month-picker .calendar-today{margin-inline:8px}
+}

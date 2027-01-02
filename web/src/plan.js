@@ -10,6 +10,7 @@ export function addDays(key, n) {
   return dateKey(d)
 }
 export const weekday = key => (parseDay(key).getDay()+6)%7
+export const mondayOf = key => addDays(key, -weekday(key))
 export const formatDay = (key, options = {day:'numeric', month:'long'}) => parseDay(key).toLocaleDateString('ru-RU',options)
 export const percent = (n,total) => total ? Math.min(100,Math.round(n/total*100)) : 0
 export const blank = () => ({goals:[], tasks:[], reviews:{}})

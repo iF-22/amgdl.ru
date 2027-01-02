@@ -13,8 +13,8 @@ import GoalName from './ui/GoalName.vue'
 import WeekCalendar from './ui/WeekCalendar.vue'
 import ChoiceField from './ui/ChoiceField.vue'
 import DatePicker from './ui/DatePicker.vue'
-import { Bell, Check, Plus, ChevronLeft, ChevronRight, X, Pencil, Trash2, BookOpen, Repeat2, CloudOff, ChevronDown } from 'lucide-vue-next'
-import { dateKey, parseDay, addDays, formatDay, weekdays, dayCompletion, occurs, icons, goalProgress, effortOn, isDone, recordEffort } from './plan'
+import { Bell, Check, Plus, ChevronRight, X, Pencil, Trash2, BookOpen, Repeat2, CloudOff, ChevronDown } from 'lucide-vue-next'
+import { dateKey, parseDay, addDays, formatDay, mondayOf, dayCompletion, occurs, icons, goalProgress, effortOn, isDone, recordEffort } from './plan'
 import MeasurementFields from './MeasurementFields.vue'
 import { automatic, targetIssue, resultAt, cadence, nextCheck, defaultCheck, clash, duplicateMessage, matchesUnit, contributes } from './measurement'
 import TaskFields from './TaskFields.vue'
@@ -26,7 +26,7 @@ import AccessPanel from './AccessPanel.vue'
 import PlanNav from './PlanNav.vue'
 import { sections, readSection, rememberSection } from './navigation'
 import WeeklyReview from './WeeklyReview.vue'
-import { weeklyGoal, applyReview, initialCheck, saveMeasurement, mondayOf } from './review'
+import { weeklyGoal, applyReview, initialCheck, saveMeasurement } from './review'
 import GoalChecks from './GoalChecks.vue'
 import { usePlan } from './usePlan'
 import NotificationPanel from './NotificationPanel.vue'
@@ -75,23 +75,7 @@ function selectDay(day) {
   monday.value = mondayOf(day)
 }
 function pickCalendarDay(day) {
-  if (isDay.value) selectDay(day)
-  else go('day', day)
-}
-const periodHeading = ref()
-function shiftWeek(offset) {
-  monday.value = addDays(monday.value,offset*7)
-  if (page.value==='results') window.scrollTo(0,0)
-}
-async function jumpWeek() {
-  monday.value = addDays(mondayOf(today.value),currentWeek.value ? -7 : 0)
-  await nextTick()
-  periodHeading.value?.focus({preventScroll:true})
-  window.scrollTo(0,0)
-}
-function movePeriod(offset) {
-  if (isDay.value) selectDay(addDays(selected.value,offset))
-  else shiftWeek(offset)
+  if (!isDay.value) go('day', day)
 }
 function openPage(section, day = selected.value) {
   page.value = section
@@ -169,15 +153,8 @@ navigator.serviceWorker?.addEventListener('message',async event=>{
   openNotice(event.data)
 })
 
-const title = computed(()=> {
-  if (!isDay.value) return sections[page.value]
-  const relative = ['Вчера','Сегодня','Завтра'].find((_,i)=>addDays(today.value,i-1)===selected.value)
-  return relative || formatDay(selected.value)
-})
-const dateLabel = computed(()=> {
-  const label = formatDay(selected.value, {weekday:'long',day:'numeric',month:'long', ...(selected.value.slice(0,4)!==today.value.slice(0,4) ? {year:'numeric'} : {})})
-  return label[0].toUpperCase()+label.slice(1)
-})
+const planTitle = computed(()=>selected.value===today.value ? 'План на сегодня' :
+  'План на '+formatDay(selected.value))
 const goals = computed(()=>plan.value.goals.map(g=>automatic(g) ? {...g,value:resultAt(plan.value,g,today.value)} : g))
 const dueDate = g => nextCheck(plan.value,g,today.value)
 const activeTasks = g => plan.value.tasks.filter(t=>t.goal===g.id && (!t.until||t.until>=today.value))
@@ -190,20 +167,9 @@ const complete = t => isDone(t,selected.value)
 const remaining = computed(()=>tasks.value.filter(t=>!complete(t)))
 const finished = computed(()=>tasks.value.filter(complete))
 const dayStatus = computed(()=>dayCompletion(tasks.value,selected.value))
-const week = computed(()=> weekdays.map((name,i)=>{
-  const key = addDays(monday.value,i)
-  const {total, done, partial, progress} = key===selected.value ? dayStatus.value : dayCompletion(tasksFor(key),key)
-  const summary = total
-    ? progress+'% плана · Сделано '+done+' из '+total+(partial?' · В процессе '+partial:'')
-    : 'Нет запланированных действий'
-  const label = (key===today.value?'Сегодня, ':'')+formatDay(key)+' · '+summary
-  return {name,key,day:parseDay(key).getDate(),progress,label}
-}))
-const weekLabel = computed(()=>{
-  const last = week.value[6].key
-  const first = monday.value.slice(0,7)===last.slice(0,7) ? parseDay(monday.value).getDate() : formatDay(monday.value)
-  return first+' — '+formatDay(last)
-})
+function completion(key) {
+  return key===selected.value ? dayStatus.value : dayCompletion(tasksFor(key),key)
+}
 const reports = computed(()=>goals.value
   .map(g=>weeklyGoal(plan.value,g,monday.value,today.value))
   .filter(r=>r.rows.length || plan.value.reviews[monday.value]?.checks?.[r.goal.id] || monday.value>=mondayOf(today.value)))
@@ -464,18 +430,9 @@ async function pushSaved(message) {
     <GoalGuide ref="guide" v-else-if="guiding && !pending && account" :key="owner" :count="goals.length" :today="today"
       :goals="goals" :initial="plan.guide" :saving="saving||!!conflict" :store="storeStep" :finish="finishGuide" @leave="leaveGuide"/>
     <template v-else-if="!pending">
-    <section class="hero" :class="{compact:!isDay}">
-      <div v-if="page!=='goals'" class="date">
-        <button class="icon" title="Назад" @click="movePeriod(-1)"><ChevronLeft/></button>
-        <DatePicker label="Выбрать дату" :model-value="isDay ? selected : monday" @update:model-value="selectDay"
-          :caption="isDay ? dateLabel : weekLabel"/>
-        <button class="icon" title="Вперёд" @click="movePeriod(1)"><ChevronRight/></button>
-      </div>
-      <h1 ref="periodHeading" tabindex="-1" :aria-label="page==='results' ? title+' · '+weekLabel : undefined">{{title}}</h1>
-      <template v-if="isDay">
-        <div class="day-status">Сделано · {{dayStatus.done}} <span v-if="dayStatus.partial">В процессе · {{dayStatus.partial}}</span></div>
-      </template>
-      <a v-else-if="page==='goals' && !demo" class="primary" href="/#start" @click.exact.prevent="go('start')"><Plus/>Новая цель</a>
+    <section class="hero compact" :class="{'plan-hero':page!=='goals'}">
+      <h1>{{sections[page]}}</h1>
+      <a v-if="page==='goals' && !demo" class="primary" href="/#start" @click.exact.prevent="go('start')"><Plus/>Новая цель</a>
     </section>
 
     <section v-if="created && isDay" class="saved panel">
@@ -487,31 +444,31 @@ async function pushSaved(message) {
       <button class="icon" title="Скрыть" @click="created=null"><X/></button>
     </section>
     <div class="layout" v-if="page!=='goals'">
-      <DayList v-if="isDay" :list="remaining" :goals="goalMap" :disabled="saving||pending"
-        :day="selected" @log="logEffort" @edit="editTask" @toggle="toggle" @goal="editGoal">
-        <button class="primary compact-action" :aria-haspopup="goals.length?'dialog':undefined" @click="editTask()"><Plus/>{{goals.length?'Добавить':'Создать цель'}}</button>
-      </DayList>
-      <section v-else class="results">
+      <WeekCalendar v-model="selected" v-model:monday="monday" :today="today" :completion="completion"
+        :opens-day="!isDay" @pick="pickCalendarDay"/>
+      <section v-if="isDay" class="overview">
         <div class="report-heading">
-          <h2>{{monday>today?'План недели':'Итоги по целям'}}</h2>
+          <h2>{{planTitle}}</h2>
+          <div class="day-status">Сделано · {{dayStatus.done}} <span v-if="dayStatus.partial">В процессе · {{dayStatus.partial}}</span></div>
         </div>
-        <div class="week-jump">
-          <button type="button" class="subtle compact-action" @click="jumpWeek">
-            <ChevronLeft v-if="monday>=mondayOf(today)"/>{{currentWeek?'К прошлой неделе':'К текущей неделе'}}<ChevronRight v-if="monday<mondayOf(today)"/>
-          </button>
-          <span v-if="unreviewed" class="hint">Остались цели для разбора</span>
+        <DayList :list="remaining" :goals="goalMap" :disabled="saving||pending"
+          :day="selected" @log="logEffort" @edit="editTask" @toggle="toggle" @goal="editGoal">
+          <button class="primary compact-action" :aria-haspopup="goals.length?'dialog':undefined" @click="editTask()"><Plus/>{{goals.length?'Добавить':'Создать цель'}}</button>
+        </DayList>
+      </section>
+      <section v-else class="overview results">
+        <div class="report-heading">
+          <h2>{{monday>today?'План недели':'По целям'}}</h2>
         </div>
         <GoalChecks :reports="reports" @check="checkGoal" @review="openReview"/>
       </section>
       <aside>
-        <WeekCalendar :week="week" :today="today" :selected="selected" :swipeable="isDay"
-          :title="currentWeek?'Эта неделя':weekLabel"
-          @shift="shiftWeek" @pick="pickCalendarDay"/>
         <DayList v-if="isDay" finished :list="finished" :goals="goalMap" :disabled="saving||pending"
           :day="selected" @log="logEffort" @edit="editTask" @toggle="toggle" @goal="editGoal"/>
         <template v-else>
           <section class="panel totals">
             <h2>Проверка результатов</h2>
+            <p v-if="unreviewed">За прошлую неделю остались цели для разбора.</p>
             <p>Действия можно пересматривать каждую неделю. Результат проверяйте в своём ритме.</p>
             <div class="due" v-for="g in goals" :key="g.id">
               <strong>{{g.title}}</strong>
