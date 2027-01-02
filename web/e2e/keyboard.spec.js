@@ -64,7 +64,7 @@ for (const pan of [false,true]) {
     const unit = editor.getByLabel('Единица',{exact:true})
     const change = (height,offset=0)=>keyboard(page,height,pan ? offset : undefined)
     const background = await page.evaluate(()=>scrollY)
-    await docked(page.locator('.modal'),'h2, input:not([aria-hidden=true],[type=hidden]), .control',async()=>{
+    await stationary(page.locator('.modal'),'h2, input:not([aria-hidden=true],[type=hidden]), .control',async()=>{
       await title.tap()
       for (const height of [770,650,510,490]) await change(height)
       await visible(title)
@@ -110,11 +110,11 @@ test('после фокуса и вложенного календаря спи�
   expect(await page.evaluate(()=>scrollY)).toBe(original)
 })
 
-test('короткое окно и заметки следуют за клавиатурой без смещения полей внутри',async({page})=>{
+test('короткое окно ввода остаётся сверху при открытии клавиатуры',async({page})=>{
   await page.goto(site+'/#demo')
   await tap(page,'За день · 0 из 10 страниц')
   const box = page.locator('.modal')
-  await docked(box,'h2, [role=spinbutton], .primary',async()=>{
+  await stationary(box,'h2, [role=spinbutton], .primary',async()=>{
     const number = box.getByRole('spinbutton')
     await number.tap()
     await keyboard(page,460)
@@ -123,23 +123,63 @@ test('короткое окно и заметки следуют за клави
     await visible(number)
   })
   await tap(page,'Закрыть')
+})
+
+test('заметки остаются у верхнего края при открытии и закрытии клавиатуры',async({page})=>{
+  await page.goto(site+'/#demo')
   await page.getByRole('link',{name:'Итоги'}).tap()
   await tap(page,'Записать мысли')
+  const box = page.getByRole('dialog',{name:'Заметки недели'})
   const notes = box.locator('textarea')
-  await docked(box,'h2, textarea, .primary',async()=>{
+  await stationary(box,'h2, textarea, .primary',async()=>{
     await notes.first().tap()
+    await visible(notes.first())
     await keyboard(page,369)
     await expect(box.locator('.primary')).toBeInViewport({ratio:1})
     await notes.first().fill('Заметка\n'.repeat(55))
     await notes.last().tap()
-    await expect(box.locator('.primary')).toBeInViewport({ratio:1})
+    await notes.last().fill('Продолжить')
     await keyboard(page,395)
     await visible(notes.last())
     await notes.first().tap()
     await visible(notes.first())
     await notes.first().blur()
     await keyboard(page,844)
+    await notes.last().tap()
+    await keyboard(page,401,75)
+    await visible(notes.last())
   })
+  await tap(page,'Сохранить')
+  await expect(box).toHaveCount(0)
+  await expect(page.getByText('Продолжить',{exact:true})).toBeVisible()
+})
+
+test('на маленьком экране активная заметка видна при запоздалом обновлении видимой области',async({page})=>{
+  await page.setViewportSize({width:320,height:568})
+  await page.goto(site+'/#demo')
+  await page.getByRole('link',{name:'Итоги'}).tap()
+  await tap(page,'Записать мысли')
+  const box = page.getByRole('dialog',{name:'Заметки недели'})
+  const notes = box.locator('textarea')
+  await notes.last().tap()
+  // The page shrinks while the visual viewport still reports its old height.
+  await keyboard(page,568,0)
+  await page.setViewportSize({width:320,height:240})
+  await expect(box).toBeInViewport({ratio:1})
+  await visible(notes.last())
+  await keyboard(page,240,0)
+  await nextField(notes.first())
+  await nextField(notes.last())
+  await notes.last().fill('Планы')
+  await stationary(box,'textarea',async()=>{
+    await notes.last().press('End')
+    await notes.last().press('Shift+Tab')
+    await visible(notes.first())
+  })
+  await nextField(notes.last())
+  await notes.last().press('Tab')
+  await expect(box.locator('.primary')).toBeFocused()
+  await expect(box.locator('.primary')).toBeInViewport({ratio:1})
 })
 
 test('календарь и списки времени остаются у нижнего края, пока скрывается клавиатура',async({page})=>{
@@ -209,6 +249,130 @@ test('на маленьком экране прокручиваются толь
   expect(await page.evaluate(()=>scrollY)).toBe(background)
 })
 
+async function iphone(page, standalone=true) {
+  // iOS keeps screen in portrait coordinates even when the app is landscape.
+  await page.addInitScript(standalone=>{
+    Object.defineProperty(navigator,'standalone',{value:standalone})
+    Object.defineProperties(screen,{width:{value:390},height:{value:844}})
+  },standalone)
+  await page.setViewportSize({width:390,height:standalone ? 797 : 739})
+}
+
+// A native click arrives too late to stop iOS from panning the page.
+async function tapField(field) {
+  const focused = await field.evaluateHandle(el=>({
+    atTouchEnd:new Promise(resolve=>document.addEventListener('touchend',()=>{
+      resolve(document.activeElement===el)
+    },{once:true}))
+  }))
+  await field.tap()
+  expect(await focused.evaluate(result=>result.atTouchEnd)).toBe(true)
+  await focused.dispose()
+}
+
+test('Safari на iPhone · план на день в редакторе действия сохраняет позицию ввода',async({page})=>{
+  await iphone(page,false)
+  await page.goto(site+'/#demo')
+  const task = page.getByRole('button',{name:'Почитать книгу после ужина',exact:true})
+  await task.evaluate(el=>el.scrollIntoView({block:'center'}))
+  const y = await page.evaluate(()=>scrollY)
+  expect(y).toBeGreaterThan(0)
+  await task.tap()
+  const box = page.getByRole('dialog',{name:'Изменить действие'})
+  const amount = box.getByLabel(/План на день/)
+  await stationary(box,'h2, .close',async()=>{
+    await tapField(amount)
+    await expect(amount).toHaveValue('10')
+    await amount.evaluate(el=>el.setSelectionRange(1,1))
+    await keyboard(page,395)
+    await visible(amount)
+    expect(await page.evaluate(()=>scrollY)).toBe(y)
+  })
+  await page.setViewportSize({width:844,height:119})
+  await visible(amount)
+  await page.setViewportSize({width:390,height:395})
+  await visible(amount)
+  // The caret must still be between the two digits in "10".
+  await amount.press('2')
+  await expect(amount).toHaveValue('120')
+  await tap(page,'Сохранить')
+  await keyboard(page,739)
+  await expect(box).toHaveCount(0)
+  expect(await page.evaluate(()=>scrollY)).toBe(y)
+})
+
+test('цель из «Моего дня» на iPhone · касание не прокручивает страницу, смахивание не открывает ввод',async({page})=>{
+  await iphone(page)
+  await page.goto(site+'/#demo')
+  const goal = page.locator('.tag').first()
+  await goal.evaluate(el=>el.scrollIntoView({block:'center'}))
+  const y = await page.evaluate(()=>scrollY)
+  expect(y).toBeGreaterThan(0)
+  await stationary(goal,null,async()=>{
+    await goal.tap()
+    const box = page.locator('.modal')
+    const amount = box.getByLabel('Цель',{exact:true})
+    await amount.evaluate(el=>{
+      const finger = new Touch({identifier:1,target:el})
+      for (const type of ['touchstart','touchmove','touchend']) {
+        el.dispatchEvent(new TouchEvent(type,{bubbles:true,touches:type==='touchend'?[]:[finger]}))
+      }
+    })
+    await expect(amount).not.toBeFocused()
+    await stationary(box,'h2, .close',async()=>{
+      await tapField(amount)
+      await keyboard(page,427)
+      await visible(amount)
+      await amount.fill('301')
+      await nextField(box.getByLabel('Единица',{exact:true}))
+      await keyboard(page,401)
+      expect(await page.evaluate(()=>scrollY)).toBe(0)
+    })
+    await tap(page,'Сохранить')
+    await keyboard(page,797)
+    await expect(box).toHaveCount(0)
+  })
+  expect(await page.evaluate(()=>scrollY)).toBe(y)
+  await expect(goal).toBeFocused()
+})
+
+test('после поворота iPhone учитывает только панель клавиатуры · ввод и переходы между полями',async({page})=>{
+  await iphone(page)
+  await openNewTask(page)
+  const title = page.getByLabel('Что я сделаю?')
+  const hour = page.locator('[data-reka-time-field-segment=hour]')
+  const amount = page.getByLabel(/План на день/)
+  const save = page.getByRole('button',{name:'Сохранить',exact:true})
+  async function aboveKeyboard(field, bottom) {
+    await nextField(field)
+    const rect = await field.boundingBox()
+    expect(rect.y+rect.height).toBeLessThanOrEqual(bottom)
+  }
+  await title.tap()
+  await title.fill('После завтрака')
+  await keyboard(page,401)
+  await page.setViewportSize({width:844,height:322})
+  await aboveKeyboard(title,108)
+  await aboveKeyboard(hour,161)
+  await aboveKeyboard(amount,161)
+  await page.setViewportSize({width:390,height:729})
+  await aboveKeyboard(amount,427)
+  await aboveKeyboard(title,401)
+  await expect(title).toHaveValue('После завтрака')
+  await title.blur()
+  await keyboard(page,797)
+  // Rotating before opening the keyboard can trigger the same iOS bug.
+  await page.setViewportSize({width:844,height:390})
+  await page.setViewportSize({width:390,height:797})
+  await hour.tap()
+  await keyboard(page,729)
+  await aboveKeyboard(hour,427)
+  await hour.blur()
+  await keyboard(page,797)
+  await expect(save).toBeInViewport({ratio:1})
+  expect((await save.boundingBox()).y).toBeGreaterThan(427)
+})
+
 test('горизонтальный экран оставляет место для ввода в недельном разборе',async({page})=>{
   await page.setViewportSize({width:844,height:390})
   await page.goto(site+'/#demo')
@@ -219,6 +383,12 @@ test('горизонтальный экран оставляет место дл
   await keyboard(page,176)
   await visible(note)
   await note.fill('Новая заметка')
+  await keyboard(page,98)
+  await visible(note)
+  await keyboard(page,66)
+  await visible(note)
+  expect(await note.evaluate(el=>el.clientHeight-parseFloat(getComputedStyle(el).paddingTop)*2))
+    .toBeGreaterThanOrEqual(24)
   await keyboard(page,390)
   await visible(note)
   await expect(page.getByRole('button',{name:'Далее'})).toBeInViewport({ratio:1})

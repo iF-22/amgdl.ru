@@ -7,19 +7,20 @@ const choice = (page,name) => page.getByRole('combobox',{name})
 const click = (page,name) => button(page,name).click()
 
 // Check the actual dialog box, including when another dialog is still mounted underneath.
-async function positioned(page, name) {
+async function positioned(page, name, edge='bottom') {
   const box = page.getByRole('dialog',{name}).last()
   await expect(box).toBeVisible()
-  const geometry = await box.evaluate(el=>{
+  const geometry = await box.evaluate((el,edge)=>{
     const rect = el.getBoundingClientRect()
     const {width,height,offsetLeft,offsetTop} = window.visualViewport
+    const mobileY = edge==='top' ? rect.top-offsetTop-12 : rect.bottom-offsetTop-height+12
     return {
       x:Math.abs(rect.x + rect.width/2 - offsetLeft - width/2),
-      y:width<=735 ? Math.abs(rect.bottom-offsetTop-height+12) : Math.abs(rect.y + rect.height/2 - offsetTop - height/2),
+      y:width<=735 ? Math.abs(mobileY) : Math.abs(rect.y + rect.height/2 - offsetTop - height/2),
       gutter:Math.min(width-rect.width,height-rect.height)/2,
       overflow:el.scrollWidth-el.clientWidth
     }
-  })
+  },edge)
   expect(geometry.x).toBeLessThan(1)
   expect(geometry.y).toBeLessThan(1)
   expect(geometry.gutter).toBeGreaterThanOrEqual(7)
@@ -44,12 +45,12 @@ for (const [width,height] of [[320,568],[390,844],[820,1024],[1280,800]]) {
     await page.keyboard.press('Tab')
     await expect(add).toBeFocused()
     await page.keyboard.press('Enter')
-    await positioned(page,'Новое действие')
+    await positioned(page,'Новое действие','top')
     await expect(choice(page,'Для какой цели?')).toContainText('Прочитать книгу')
     await page.keyboard.press('Escape')
     await expect(add).toBeFocused()
     await edit.click()
-    const editor = await positioned(page,'Изменить цель')
+    const editor = await positioned(page,'Изменить цель','top')
     await editor.getByLabel('До учёта').fill('')
     await editor.getByLabel('До учёта').fill('2')
     await expect(editor.locator('.total')).toContainText('2 страницы')
@@ -80,7 +81,7 @@ for (const [width,height] of [[320,568],[390,844],[820,1024],[1280,800]]) {
     await positioned(page,/Удалить/)
     await click(page,'Отмена')
     await expect(editor.getByLabel('Название цели')).toHaveValue('Читать каждый вечер')
-    await positioned(page,'Изменить цель')
+    await positioned(page,'Изменить цель','top')
     const sizes = await editor.evaluate(el=>['input:not([type=hidden])','.field>span,.amounts label','.item-actions button:not(.icon)'].map(sel=>
       [...new Set(Array.from(el.querySelectorAll(sel),n=>getComputedStyle(n).fontSize))]))
     expect(sizes).toEqual([['16px'],['14px'],['15px']])
@@ -90,7 +91,7 @@ for (const [width,height] of [[320,568],[390,844],[820,1024],[1280,800]]) {
     await expect(edit).toBeFocused()
     await expect(page.getByRole('heading',{name:'Читать каждый вечер'})).toBeVisible()
     await click(page,'Записать результат')
-    await positioned(page,'Читать каждый вечер')
+    await positioned(page,'Читать каждый вечер','top')
     await page.getByRole('spinbutton').fill('12')
     await click(page,'Сохранить')
     await edit.click()
@@ -111,14 +112,14 @@ test('недельный календарь, действие, ввод врем
   await expect(page.locator('.hero button')).toHaveCount(0)
   await click(page,'Предыдущая неделя')
   await click(page,'За день · 0 из 10 страниц')
-  await positioned(page,/Почитать книгу/)
+  await positioned(page,/Почитать книгу/,'top')
   await page.getByRole('spinbutton').fill('5')
   await click(page,'Сохранить')
   await expect(page.locator('.week [aria-current=date]')).toHaveAccessibleName(/50% плана/)
   await expect(button(page,/^Добавить/)).toHaveCount(0)
   await page.getByRole('link',{name:'Мои цели'}).click()
   await click(page,'Добавить действие')
-  await positioned(page,'Новое действие')
+  await positioned(page,'Новое действие','top')
   await page.getByLabel('Что я сделаю?').fill('Вспомнить главное')
   await page.getByRole('switch').click()
   await page.locator('[data-reka-time-field-segment=hour]').click()
@@ -129,26 +130,26 @@ test('недельный календарь, действие, ввод врем
   await page.getByRole('checkbox',{name:/Вспомнить главное/}).click()
   await expect(page.locator('.finished')).toContainText('Вспомнить главное')
   await click(page,'Вспомнить главное')
-  await positioned(page,'Изменить действие')
+  await positioned(page,'Изменить действие','top')
   await click(page,'Убрать время')
   await click(page,'Сохранить')
   await expect(page.getByText('14:25',{exact:true})).toHaveCount(0)
   await page.getByRole('link',{name:'Итоги'}).click()
   await click(page,'Разобрать неделю')
-  await positioned(page,'Что получилось?')
+  await positioned(page,'Что получилось?','top')
   await click(page,'Далее')
-  await positioned(page,'Что стоит изменить?')
+  await positioned(page,'Что стоит изменить?','top')
   await page.getByRole('radio',{name:'Изменить нагрузку или время'}).click()
   await choice(page,'Какое действие?').click()
   await expect(page.getByRole('listbox',{name:'Какое действие?'})).toBeInViewport()
   await page.getByRole('option',{name:'Вспомнить главное'}).click()
   await click(page,'Пн')
   await click(page,'Далее')
-  await positioned(page,'Как проверим решение?')
+  await positioned(page,'Как проверим решение?','top')
   await click(page,'Сохранить решение')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await click(page,'Записать мысли')
-  await positioned(page,'Заметки недели')
+  await positioned(page,'Заметки недели','top')
   await page.keyboard.press('Escape')
   await click(page,'Ещё')
   await positioned(page,'Ещё')
@@ -180,7 +181,7 @@ test('вход, восстановление, справка и размеры �
   const login = await positioned(page,'Войти')
   await expect(login).toHaveAccessibleName('Войти')
   await click(page,'Восстановить доступ')
-  await positioned(page,'Восстановить доступ')
+  await positioned(page,'Восстановить доступ','top')
   await click(page,'Назад')
   await click(page,'Создать аккаунт')
   await positioned(page,'Создайте ключ доступа')
@@ -221,7 +222,7 @@ test('вход, восстановление, справка и размеры �
     await expect.poll(()=>frame.locator('body').evaluate(el=>el.clientWidth)).toBe(width)
     await expect.poll(()=>frame.getByRole('dialog').evaluate(el=>{
       const r=el.getBoundingClientRect()
-      const y = innerWidth<=735 ? r.bottom-innerHeight+12 : r.y+r.height/2-innerHeight/2
+      const y = innerWidth<=735 ? r.top-12 : r.y+r.height/2-innerHeight/2
       return Math.max(Math.abs(r.x+r.width/2-innerWidth/2),Math.abs(y))
     })).toBeLessThan(1)
   }
@@ -242,7 +243,7 @@ test('мастер, замена шаблона и доступ к сохран�
   await click(page,'Далее')
   await click(page,'Сохранить план')
   await page.locator('.tag').first().click()
-  await positioned(page,'Изменить цель')
+  await positioned(page,'Изменить цель','top')
   const input = page.getByRole('spinbutton',{name:'Цель',exact:true})
   await input.focus()
   await page.setViewportSize({width:375,height:340})
@@ -251,10 +252,10 @@ test('мастер, замена шаблона и доступ к сохран�
     return rect.top >= 0 && rect.bottom <= document.querySelector('.item-actions').getBoundingClientRect().top
   })).toBe(true)
   await expect(button(page,'Сохранить')).toBeInViewport({ratio:1})
-  await positioned(page,'Изменить цель')
+  await positioned(page,'Изменить цель','top')
   await click(page,'Сохранить')
   await page.setViewportSize({width:375,height:720})
   await page.getByRole('link',{name:'Итоги'}).click()
   await click(page,'Изменить замер')
-  await positioned(page,/Говорить по-английски/)
+  await positioned(page,/Говорить по-английски/,'top')
 })

@@ -1,5 +1,8 @@
 import { nextTick, watch } from 'vue'
 
+// On iOS this property exists in Safari (false) and in home-screen apps (true).
+const ios = 'standalone' in navigator
+
 // On touch devices the browser can still scroll a page with overflow:hidden
 // to reveal a focused field. Keep the page in place across nested dialogs.
 let dialogs = 0
@@ -9,9 +12,9 @@ export function holdPage() {
   if (!app || !matchMedia('(any-pointer:coarse)').matches) return
   if (dialogs++ === 0) {
     pagePosition = {y:scrollY, hash:location.hash}
-    // Keep the original page height so Safari doesn't collapse the scroll
-    // range (and change the viewport again) while the keyboard opens.
-    document.body.style.setProperty('--page-height',app.offsetHeight+'px')
+    // Keep Safari's scroll range so the tab bar can collapse in landscape.
+    // A home-screen app has no toolbar and can lock the document entirely.
+    if (!navigator.standalone) document.body.style.setProperty('--page-height',app.offsetHeight+'px')
     document.body.style.setProperty('--page-top',-pagePosition.y+'px')
     document.body.classList.add('dialog-open')
   }
@@ -24,6 +27,33 @@ export function holdPage() {
     }
   }
 }
+
+// On iOS, letting the default tap focus the field can pan the entire app
+// before the keyboard resize. Leave swipes and native text selection alone.
+function focusOnTap(element) {
+  let field
+  function start(event) {
+    field = event.touches.length===1 ? event.target : null
+  }
+  function cancel() { field = null }
+  function end(event) {
+    const target = field
+    cancel()
+    if (target===event.target && target!==document.activeElement && target.matches(fieldSelector)) {
+      target.focus({preventScroll:true})
+    }
+  }
+  element.addEventListener('touchstart',start,{passive:true})
+  element.addEventListener('touchmove',cancel,{passive:true})
+  element.addEventListener('touchend',end)
+  return ()=>{
+    element.removeEventListener('touchstart',start)
+    element.removeEventListener('touchmove',cancel)
+    element.removeEventListener('touchend',end)
+  }
+}
+
+const fieldSelector = 'input:not([aria-hidden=true]),textarea,[contenteditable=true]'
 
 function pageBounds() {
   const view = window.visualViewport
@@ -50,7 +80,7 @@ export function useFieldVisibility(root) {
     const view = window.visualViewport ?? window
     const check = ()=>nextTick(()=>{
       const field = document.activeElement
-      if (!element.contains(field) || !field.matches('input:not([aria-hidden=true]),textarea,[contenteditable=true]')) return
+      if (!element.contains(field) || !field.matches(fieldSelector)) return
       const panel = field.closest('.item-fields')
       if (panel) reveal(field,panel)
       // In landscape even the header and actions may need to scroll.
@@ -66,6 +96,10 @@ export function useFieldVisibility(root) {
     const panel = element.querySelector('.item-fields')
     const observer = new ResizeObserver(check)
     if (panel) observer.observe(panel)
+    if (element.matches('.modal')) {
+      observer.observe(element)
+      if (ios) cleanup(focusOnTap(element))
+    }
     element.addEventListener('focusin',check)
     view.addEventListener('resize',check)
     cleanup(()=>{

@@ -33,5 +33,4 @@ const task = defineModel({type:Object,required:true})
 
 <style scoped>
 .task-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space)}
-.task-fields :deep(textarea){min-height:70px;height:70px}
 </style>

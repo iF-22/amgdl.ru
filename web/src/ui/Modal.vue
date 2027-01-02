@@ -11,6 +11,20 @@ const content = ref()
 
 useFieldVisibility(()=>content.value?.$el)
 
+// After rotation an iPhone home-screen app can subtract just the keyboard
+// toolbar from every viewport metric. Reserve space for the missing keys.
+function formHeight(view) {
+  if (!navigator.standalone || view.scale !== 1) return
+  const short = Math.min(screen.width,screen.height)
+  if (short > 540) return
+  // The keyboard itself can make a portrait viewport wider than it is tall.
+  const landscape = innerWidth > short
+  const height = landscape ? short : Math.max(screen.width,screen.height)
+  const inset = height - view.height
+  if (inset < 64 || inset > 160) return
+  return Math.floor(view.height / (landscape ? 4 : 2))+'px'
+}
+
 // Mobile keyboards can shrink and pan the visual viewport without resizing the page.
 watch(open, (active, _, cleanup) => {
   const view = window.visualViewport
@@ -19,7 +33,10 @@ watch(open, (active, _, cleanup) => {
   if (release) cleanup(release)
   if (!view) return
   function resize() {
-    bounds.value = { left:view.offsetLeft+'px', top:view.offsetTop+'px', width:view.width+'px', height:view.height+'px' }
+    bounds.value = {
+      left:view.offsetLeft+'px', top:view.offsetTop+'px', width:view.width+'px', height:view.height+'px',
+      '--form-height':formHeight(view)
+    }
   }
   resize()
   view.addEventListener('resize',resize)

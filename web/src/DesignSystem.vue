@@ -160,6 +160,7 @@ useFieldVisibility(()=>fields.value?.$el)
         <section class="panel">
           <h2>Действия и окна</h2>
           <p class="hint">Одна яркая кнопка для главного действия. Удаление подтверждаем в отдельном окне.</p>
+          <p class="hint">На телефоне откройте «Изменить цель», затем нажмите на значок цели. Форма откроется сверху, а выбор значка — снизу.</p>
           <div v-if="saved" class="sample">
             <div class="sample-title">
               <component :is="icons[saved.icon]" :size="20"/>

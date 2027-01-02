@@ -6,8 +6,8 @@ export function stationary(root, selector, action) {
   return monitor(root,selector,action,false)
 }
 
-// A phone dialog follows the bottom of the visible screen. Its controls
-// must stay fixed within it while the keyboard moves the dialog as a whole.
+// Pickers and lists follow the lower edge while the keyboard moves.
+// Their controls must stay fixed relative to the container.
 export function docked(root, selector, action) {
   return monitor(root,selector,action,true)
 }
