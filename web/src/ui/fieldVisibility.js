@@ -1,5 +1,30 @@
 import { nextTick, watch } from 'vue'
 
+// On touch devices the browser can still scroll a page with overflow:hidden
+// to reveal a focused field. Keep the page in place across nested dialogs.
+let dialogs = 0
+let pagePosition
+export function holdPage() {
+  const app = document.getElementById('app')
+  if (!app || !matchMedia('(any-pointer:coarse)').matches) return
+  if (dialogs++ === 0) {
+    pagePosition = {y:scrollY, hash:location.hash}
+    // Keep the original page height so Safari doesn't collapse the scroll
+    // range (and change the viewport again) while the keyboard opens.
+    document.body.style.setProperty('--page-height',app.offsetHeight+'px')
+    document.body.style.setProperty('--page-top',-pagePosition.y+'px')
+    document.body.classList.add('dialog-open')
+  }
+  return ()=>{
+    if (--dialogs === 0) {
+      document.body.classList.remove('dialog-open')
+      document.body.style.removeProperty('--page-top')
+      document.body.style.removeProperty('--page-height')
+      if (location.hash === pagePosition.hash) window.scrollTo(0,pagePosition.y)
+    }
+  }
+}
+
 function pageBounds() {
   const view = window.visualViewport
   const top = view?.offsetTop ?? 0

@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue'
 import { DialogRoot, DialogTrigger, DialogPortal, DialogOverlay, DialogContent, DialogTitle, DialogClose } from 'reka-ui'
 import { X } from 'lucide-vue-next'
-import { useFieldVisibility } from './fieldVisibility'
+import { holdPage, useFieldVisibility } from './fieldVisibility'
 
 defineProps({ title:String, size:String, locked:Boolean, art:Boolean })
 const open = defineModel('open', { type:Boolean, required:true })
@@ -14,7 +14,10 @@ useFieldVisibility(()=>content.value?.$el)
 // Mobile keyboards can shrink and pan the visual viewport without resizing the page.
 watch(open, (active, _, cleanup) => {
   const view = window.visualViewport
-  if (!active || !view) return
+  if (!active) return
+  const release = holdPage()
+  if (release) cleanup(release)
+  if (!view) return
   function resize() {
     bounds.value = { left:view.offsetLeft+'px', top:view.offsetTop+'px', width:view.width+'px', height:view.height+'px' }
   }

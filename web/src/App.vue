@@ -617,7 +617,7 @@ async function pushSaved(message) {
       <TextField multiline label="Что продолжу или изменю?" v-model="draft.adjust" maxlength="400"/>
       <button class="primary" :disabled="saving">Сохранить</button>
     </form>
-    <form v-if="dialog==='review'" @submit.prevent="saveReview">
+    <form v-if="dialog==='review'" class="review-notes" @submit.prevent="saveReview">
       <DialogTitle>Заметки недели</DialogTitle>
       <TextField multiline preserve-spaces label="Что получилось и что помешало?" data-initial-focus maxlength="1000" v-model="draft.result"/>
       <TextField multiline preserve-spaces label="Что изменить на следующей неделе?" maxlength="1000" v-model="draft.adjust"/>

@@ -1,16 +1,24 @@
 <script setup>
+import { onUnmounted, ref } from 'vue'
 import { FieldRoot, FieldLabel, SelectRoot, SelectTrigger, SelectValue, SelectIcon, SelectPortal,
   SelectContent, SelectViewport, SelectItem, SelectItemText, SelectItemIndicator } from 'reka-ui'
 import { Check, ChevronDown } from 'lucide-vue-next'
 
 defineProps({label:String, options:Array, disabled:Boolean})
 const selected = defineModel({required:true})
-// A phone keyboard can close while Select opens. Use the visible screen's
-// top edge as Reka's anchor so the list cannot flip across a moving trigger.
+// The keyboard can close while Select opens. Keep the options above the
+// bottom edge instead of flipping between sides of the moving trigger.
 const view = window.visualViewport
-const anchor = view && matchMedia('(pointer:coarse)').matches ? {
-  getBoundingClientRect: ()=>new DOMRect(view.offsetLeft,view.offsetTop,view.width,0)
-} : undefined
+const media = matchMedia('(max-width:735px), (any-pointer:coarse)')
+const mobile = ref(media.matches)
+const syncLayout = ()=>{ mobile.value = media.matches }
+media.addEventListener('change',syncLayout)
+onUnmounted(()=>media.removeEventListener('change',syncLayout))
+const anchor = {
+  getBoundingClientRect: ()=>view
+    ? new DOMRect(view.offsetLeft,view.offsetTop+view.height,view.width,0)
+    : new DOMRect(0,innerHeight,innerWidth,0)
+}
 </script>
 
 <template>
@@ -21,9 +29,9 @@ const anchor = view && matchMedia('(pointer:coarse)').matches ? {
         <slot/><SelectValue class="selection"/><SelectIcon as-child><ChevronDown :size="16"/></SelectIcon>
       </SelectTrigger>
       <SelectPortal>
-        <SelectContent position="popper" :reference="anchor" :align="anchor?'center':'start'" :side-flip="!anchor"
-          :side-offset="anchor?16:5" :collision-padding="10" class="choices" :class="{touch:anchor}" :aria-label="label">
-          <div v-if="anchor" aria-hidden="true" class="caption">{{label}}</div>
+        <SelectContent position="popper" :reference="mobile?anchor:undefined" :align="mobile?'center':'start'" :side-flip="!mobile"
+          :side="mobile?'top':'bottom'" :side-offset="mobile?12:5" :collision-padding="10" class="choices" :class="{touch:mobile}" :aria-label="label">
+          <div v-if="mobile" aria-hidden="true" class="caption">{{label}}</div>
           <SelectViewport>
             <SelectItem v-for="item in options" :key="item.id" :value="item.id" class="option">
               <SelectItemText>{{item.title}}</SelectItemText>
@@ -45,8 +53,8 @@ const anchor = view && matchMedia('(pointer:coarse)').matches ? {
 }
 
 :global(.choices.touch){
-  --inset:max(0px,env(safe-area-inset-top) - 16px);
-  margin-top:var(--inset);max-height:min(350px,var(--reka-select-content-available-height) - var(--inset));
+  --inset:max(0px,env(safe-area-inset-bottom) - 12px);
+  margin-bottom:var(--inset);max-height:min(350px,var(--reka-select-content-available-height) - var(--inset));
   width:min(372px,calc(100vw - 32px));padding:10px;border-radius:20px;
   box-shadow:0 6px 26px #11182726,0 0 0 150vmax #0d16265c;
 }

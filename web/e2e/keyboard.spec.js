@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { stationary } from './geometry.js'
+import { stationary, docked } from './geometry.js'
 
 const site = process.env.TEST_ORIGIN ?? 'http://localhost:5187'
 if (new URL(site).hostname!=='localhost') throw new Error('Use an isolated local instance for these tests.')
@@ -58,7 +58,7 @@ for (const pan of [false,true]) {
     const unit = editor.getByLabel('Единица',{exact:true})
     const change = (height,offset=0)=>keyboard(page,height,pan ? offset : undefined)
     const background = await page.evaluate(()=>scrollY)
-    await stationary(editor,'h2, input:not([aria-hidden=true],[type=hidden]), .control',async()=>{
+    await docked(page.locator('.modal'),'h2, input:not([aria-hidden=true],[type=hidden]), .control',async()=>{
       await title.tap()
       for (const height of [770,650,510,490]) await change(height)
       await visible(title)
@@ -81,11 +81,34 @@ for (const pan of [false,true]) {
   })
 }
 
-test('короткое окно и заметки сохраняют положение при открытии и скрытии клавиатуры',async({page})=>{
+test('после фокуса и вложенного календаря список остаётся на прежнем месте',async({page})=>{
+  await page.setViewportSize({width:390,height:699})
+  await page.goto(site+'/#demo')
+  const add = page.getByRole('button',{name:'Добавить',exact:true})
+  await expect(add).toBeVisible()
+  await page.evaluate(async()=>{ await document.fonts.ready; window.scrollTo(0,120) })
+  const original = await page.evaluate(()=>scrollY)
+  expect(original).toBeGreaterThan(0)
+  await stationary(add,null,async()=>{
+    await add.tap()
+    await page.getByLabel(/План на день/).tap()
+    await keyboard(page,395)
+    // Safari can scroll the document on focus even with overflow:hidden.
+    await page.evaluate(()=>window.scrollBy(0,150))
+    await page.getByRole('button',{name:/Дата начала/}).tap()
+    await keyboard(page,699)
+    await page.locator('.modal.picker .close').tap()
+    await tap(page,'Отмена')
+    await expect(page.locator('.modal')).toHaveCount(0)
+  })
+  expect(await page.evaluate(()=>scrollY)).toBe(original)
+})
+
+test('короткое окно и заметки следуют за клавиатурой без смещения полей внутри',async({page})=>{
   await page.goto(site+'/#demo')
   await tap(page,'0 из 10 страниц')
   const box = page.locator('.modal')
-  await stationary(box,'h2, [role=spinbutton], .primary',async()=>{
+  await docked(box,'h2, [role=spinbutton], .primary',async()=>{
     const number = box.getByRole('spinbutton')
     await number.tap()
     await keyboard(page,460)
@@ -97,12 +120,14 @@ test('короткое окно и заметки сохраняют полож�
   await page.getByRole('link',{name:'Итоги'}).tap()
   await tap(page,'Записать мысли')
   const notes = box.locator('textarea')
-  await stationary(box,'h2, textarea, .primary',async()=>{
+  await docked(box,'h2, textarea, .primary',async()=>{
     await notes.first().tap()
-    await keyboard(page,455)
+    await keyboard(page,369)
+    await expect(box.locator('.primary')).toBeInViewport({ratio:1})
     await notes.first().fill('Заметка\n'.repeat(55))
     await notes.last().tap()
-    await keyboard(page,430)
+    await expect(box.locator('.primary')).toBeInViewport({ratio:1})
+    await keyboard(page,395)
     await visible(notes.last())
     await notes.first().tap()
     await visible(notes.first())
@@ -111,7 +136,7 @@ test('короткое окно и заметки сохраняют полож�
   })
 })
 
-test('календарь и списки времени остаются на месте, пока скрывается клавиатура',async({page})=>{
+test('календарь и списки времени остаются у нижнего края, пока скрывается клавиатура',async({page})=>{
   await page.goto(site+'/#demo')
   await tap(page,'Добавить')
   const picker = page.locator('.modal.picker')
@@ -119,7 +144,7 @@ test('календарь и списки времени остаются на м
   await keyboard(page,420)
   await page.getByRole('button',{name:/Дата начала/}).tap()
   await expect(picker.locator('.cal-day')).toHaveCount(42)
-  await stationary(picker,'h2, .cal-head, .cal-day',async()=>{
+  await docked(picker,'h2, .cal-head, .cal-day',async()=>{
     for (const height of [450,530,680,844]) await keyboard(page,height)
   })
   await picker.getByRole('button',{name:'Закрыть'}).tap()
@@ -127,7 +152,7 @@ test('календарь и списки времени остаются на м
   await keyboard(page,420)
   await tap(page,'Выбрать время')
   await expect(picker.getByRole('listbox')).toHaveCount(2)
-  await stationary(picker,'h2, [role=listbox], [aria-selected=true], .actions',async()=>{
+  await docked(picker,'h2, [role=listbox], [aria-selected=true], .actions',async()=>{
     for (const height of [450,530,680,844]) await keyboard(page,height)
   })
   await tap(page,'Готово')
@@ -144,7 +169,7 @@ test('список частот не перескакивает на другу�
   await frequency.tap()
   const choices = page.getByRole('listbox',{name:'Частота проверок'})
   await expect(choices).toBeInViewport({ratio:1})
-  await stationary(choices,'[role=option]',async()=>{
+  await docked(choices,'[role=option]',async()=>{
     for (const height of [420,550,690,844]) await keyboard(page,height)
   })
   await choices.getByRole('option',{name:'Раз в месяц'}).tap()

@@ -39,12 +39,18 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1;font-weigh
 .disclosure svg:last-child{margin-left:auto;color:var(--muted)}
 .disclosure[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
 
+.dialog-open{min-height:var(--page-height)}
+.dialog-open > #app{position:fixed;inset:var(--page-top) 0 auto}
 .overlay {
   position:fixed;inset:0;z-index:10;display:grid;place-items:center;
   grid-template:minmax(0,1fr)/minmax(0,1fr);
-  background:#0d16265c;backdrop-filter:blur(4px);
   padding-block:max(12px,env(safe-area-inset-top),env(safe-area-inset-bottom));
   padding-inline:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
+}
+/* The translucent keyboard toolbar can extend past the visual viewport. */
+.overlay::before {
+  content:"";position:absolute;inset:-120px 0 -160px;z-index:-1;pointer-events:none;
+  background:#0d16265c;backdrop-filter:blur(4px);
 }
 .modal {
   --pad:28px;position:relative;max-height:100%;width:min(476px,100%);overflow:auto;
@@ -113,6 +119,9 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1;font-weigh
   .illustrated .close{right:12px;top:12px}
   .item-actions{gap:6px;padding-block:12px}
   .item-actions .primary{padding-inline:14px}
+  /* Fit both notes and Save above a phone keyboard without resizing on focus. */
+  .modal .review-notes{gap:12px}
+  .review-notes textarea{min-height:70px;height:70px}
   .fields,.schedule-fields{gap:8px}
   input,textarea,.control{padding-inline:9px}
 }
@@ -127,11 +136,10 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1;font-weigh
 @media(max-height:500px){
   .overlay{padding-block:max(8px,env(safe-area-inset-top),env(safe-area-inset-bottom))}
 }
-/* Keep the top of touch forms at the same screen coordinate throughout
-   keyboard resize, including when switching between text and numbers. */
-@media (any-pointer:coarse) {
-  .overlay:has(> .modal form,> .picker,> .confirm){
-    align-items:start;
+/* Keep the actions within thumb reach, just above the keyboard or home indicator. */
+@media (max-width:735px), (any-pointer:coarse) {
+  .overlay{
+    align-items:end;
     padding-block:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-bottom));
   }
   /* With a landscape keyboard, allow the header and actions to scroll
