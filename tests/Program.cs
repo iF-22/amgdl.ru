@@ -43,28 +43,46 @@ var at = DateTimeOffset.Parse("2027-01-03T07:45Z");
 var schedule = Schedule();
 var first = schedule.Upcoming(at).Single().Message;
 Check(!Schedule(new()).Upcoming(at,true).Any(),"all categories off by default");
-Check(first.Summary=="2 действия" && first.Body=="Читать · осталось 4 из 10 страниц\nПробежка","group across goals, partial amount, exclusions and one-off");
-Check(schedule.Upcoming(at.AddMinutes(5)).Single().Message.Body=="Пить воду","nearby times stay separate");
+Check(first.Title=="Сегодня в 08:00 · 2 действия" && first.Summary=="2 действия"
+    && first.Body=="Читать · осталось 4 из 10 страниц\nПробежка","group across goals, partial amount, exclusions and one-off");
+var single = schedule.Upcoming(at.AddMinutes(5)).Single().Message;
+Check(single.Title=="Пить воду" && single.Body=="Сегодня в 08:05","nearby action has its own title and start time");
+var readingOnly = plan.Replace("\"goal\":\"b\"", "\"goal\":\"b\",\"remind\":false");
+var partial = Schedule(json:readingOnly).Upcoming(at).Single().Message;
+Check(partial.Title=="Читать" && partial.Body=="Сегодня в 08:00 · осталось 4 из 10 страниц","progress below the action title");
 Check(schedule.Upcoming(at.AddMinutes(1),true).Single().When==at.AddMinutes(5),"preview uses next slot");
 Check(schedule.Upcoming(at.AddMinutes(15)).Single().Message.Tag==first.Tag,"late addition at start");
 Check(!Schedule(history:[first.Tag]).Upcoming(at.AddMinutes(15)).Any(),"no repeat at start");
 Check(!Schedule(actions with {Minutes=0}).Upcoming(at).Any(),"at start only");
 Check(Schedule(actions with {Minutes=30}).Upcoming(at.AddMinutes(-15)).Any(),"custom interval");
-Check(Schedule(device:new(false)).Upcoming(at).Single().Message.Body=="2 действия","private content");
+var hidden = Schedule(device:new(false));
+Check(hidden.Upcoming(at).Single().Message is {Title:"2 действия",Body:"Сегодня в 08:00"},"private group without names or progress");
+Check(hidden.Upcoming(at.AddMinutes(5)).Single().Message is {Title:"1 действие",Body:"Сегодня в 08:05"},"private single action");
 Check(!Schedule(device:new(true,"07:00","07:46")).Upcoming(at).Any(),"daytime quiet hours");
 var late = DateTimeOffset.Parse("2027-01-03T23:55Z");
-Check(schedule.Upcoming(late).Single().Message.Day=="2027-01-04","next day before midnight");
+var tomorrow = schedule.Upcoming(late).Single().Message;
+Check(tomorrow.Day=="2027-01-04" && tomorrow.Body=="Завтра в 00:10","next day before midnight");
+Check(Schedule(zone:"Europe/Moscow").Upcoming(late.AddMinutes(15).AddHours(-3)).Single().Message.Body=="Сегодня в 00:10",
+    "late addition uses local date at delivery");
 Check(!Schedule(device:new(true,"23:00","07:00")).Upcoming(late).Any(),"overnight quiet hours");
 Check(!Schedule(device:new(true,"23:00","00:00")).Upcoming(late.AddMinutes(15)).Any(),"quiet reminders not deferred");
 Check(Schedule(zone:"Europe/Moscow").Upcoming(at.AddHours(-3)).Any(),"browser time zone");
-Check(Schedule(all).Upcoming(late.AddMinutes(-295)).Single().Message.Kind=="weekly","weekly on Sunday");
-Check(Schedule(all).Upcoming(late.AddMinutes(-355)).Single().Message.Body=="Бег","manual measurements only");
+var weekly = Schedule(all).Upcoming(late.AddMinutes(-295)).Single().Message;
+Check(weekly.Kind=="weekly" && weekly.Body.StartsWith("Выполнено 2 из 7."),"weekly on Sunday");
+var measurement = Schedule(all).Upcoming(late.AddMinutes(-355)).Single().Message;
+Check(measurement.Title=="Запишите результат" && measurement.Body=="Бег","manual measurements only");
+var monthEnd = DateTimeOffset.Parse("2027-02-28T18:00Z");
+var measurements = Schedule(all).Upcoming(monthEnd).Single().Message;
+Check(measurements.Title=="Запишите результаты" && measurements.Body=="Бег\nЯзык","multiple measurements at end of month");
+Check(Schedule(all,new(false)).Upcoming(monthEnd).Single().Message is {Title:"Запишите результаты",Body:"2 замера"},"private measurements");
+Check(Notice.Test.Title=="Пробное уведомление" && Notice.Test.Body.Contains("на этом устройстве"),"test confirms device delivery");
+var notices = new[] {single,first,weekly,measurement,measurements,Notice.Test};
+Check(notices.All(n=>!n.Title.Contains("Амигдала") && !n.Body.Contains("Амигдала")),"all push types leave the app name to the system");
 var reviewed = plan.Replace("\"reviews\":{}", """
     "reviews":{"2026-12-28":{"checks":{"a":{"decision":{}},"b":{"unit":"км","actual":0,"decision":{}}}}}
     """);
 Check(!Schedule(all,json:reviewed).Upcoming(late.AddMinutes(-295)).Any(),"review completed");
 Check(!Schedule(all,json:reviewed).Upcoming(late.AddMinutes(-355)).Any(),"zero measurement is recorded");
-Check(Schedule(all).Upcoming(DateTimeOffset.Parse("2027-02-28T18:00Z")).Single().Message.Body.Contains("Язык"),"end of month");
 Check(!new DeviceSettings(true,"12:00","12:00").Valid && !new NotificationSettings(true,8).Valid,"invalid settings");
 
 var folder = Directory.CreateTempSubdirectory("notifications-");

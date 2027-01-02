@@ -28,6 +28,7 @@ record DeviceSettings(bool ShowNames = true, string? QuietFrom = null, string? Q
 
 record Notice(string Kind, string Day, string? Time, string Title, string Body, string Summary)
 {
+    public static Notice Test { get; } = new("test","",null,"Пробное уведомление","Напоминания на этом устройстве работают.","");
     public string Tag => $"{Kind}-{Day}-{Time}";
 }
 record ScheduledNotice(DateTimeOffset When, Notice Message);
@@ -54,12 +55,11 @@ sealed class NotificationSchedule
         public bool Recorded(string key) => Done?.Contains(key)==true || Entry(key)!=null;
         public bool Complete(string key) => Done?.Contains(key)==true ||
             Effort!=null && Entry(key) is [var actual,var target] && actual>=target;
-        public string Description(string key)
+        public string Progress(string key)
         {
-            var title = Short(Title);
             if (Effort!=null && Entry(key) is [var actual,var target] && actual>0 && target>actual)
-                return $"{title} · осталось {(target-actual).ToString("0.###",Culture)} из {target} {Short(Effort.Unit)}";
-            return title;
+                return $" · осталось {(target-actual).ToString("0.###",Culture)} из {target} {Short(Effort.Unit)}";
+            return "";
         }
     }
 
@@ -105,8 +105,20 @@ sealed class NotificationSchedule
         var word = n%100 is 11 or 12 or 13 or 14 ? many : (n%10) switch {1=>one,2 or 3 or 4=>few,_=>many};
         return $"{n} {word}";
     }
-    string List(string[] names, string summary) => !device.ShowNames ? summary :
+    static string List(string[] names) =>
         string.Join("\n",names.Take(3)) + (names.Length>3 ? $"\nЕщё {names.Length-3}" : "");
+
+    Notice ActionNotice(DateOnly date, string time, DateTimeOffset when, ActionItem[] tasks)
+    {
+        var key = Key(date);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(when,zone).DateTime);
+        var start = (date==today ? "Сегодня в " : "Завтра в ")+time;
+        var summary = Count(tasks.Length,"действие","действия","действий");
+        if (!device.ShowNames) return new("actions",key,time,summary,start,summary);
+        if (tasks.Length==1) return new("actions",key,time,Short(tasks[0].Title),start+tasks[0].Progress(key),summary);
+        var names = tasks.Select(t=>Short(t.Title)+t.Progress(key)).ToArray();
+        return new("actions",key,time,$"{start} · {summary}",List(names),summary);
+    }
 
     Notice? ReviewNotice(DateOnly sunday)
     {
@@ -137,7 +149,8 @@ sealed class NotificationSchedule
         }).Select(g=>Short(g.Title)).ToArray();
         if (names.Length==0) return null;
         var summary = Count(names.Length,"замер","замера","замеров");
-        return new("measurement",Key(date),null,"Пора записать результат",List(names,summary),summary);
+        var title = names.Length==1 ? "Запишите результат" : "Запишите результаты";
+        return new("measurement",Key(date),null,title,device.ShowNames ? List(names) : summary,summary);
     }
 
     DateTimeOffset? Instant(DateOnly day, TimeOnly time)
@@ -156,7 +169,7 @@ sealed class NotificationSchedule
         if (settings.Actions)
         {
             foreach (var group in plan.Tasks.Where(t=>t.Remind && !string.IsNullOrEmpty(t.Time)
-                && t.Scheduled(date,key) && !t.Complete(key)).GroupBy(t=>t.Time))
+                && t.Scheduled(date,key) && !t.Complete(key)).GroupBy(t=>t.Time!))
             {
                 if (!Clock(group.Key,out var time) || Instant(date,time) is not {} start || start<minute) continue;
                 var when = start.AddMinutes(-settings.Minutes);
@@ -164,10 +177,7 @@ sealed class NotificationSchedule
                 if (device.Quiet(TimeZoneInfo.ConvertTime(when,zone).DateTime)) continue;
                 if (when<minute) when=start;
                 if (!Eligible(when)) continue;
-                var names = group.Select(t=>t.Description(key)).ToArray();
-                var summary = Count(names.Length,"действие","действия","действий");
-                var title = $"Амигдала · {group.Key}" + (names.Length>1 ? " · "+summary : "");
-                yield return new(when,new("actions",key,group.Key,title,List(names,summary),summary));
+                yield return new(when,ActionNotice(date,group.Key,when,group.ToArray()));
             }
         }
         if (Weekday(date)==6 && Clock(settings.Weekly,out var weekly) && Instant(date,weekly) is {} w

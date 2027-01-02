@@ -168,8 +168,7 @@ sealed class Reminders : BackgroundService
             if (!row.Read()) return Results.BadRequest("Сначала включите уведомления на этом устройстве.");
             device = new(row.GetString(0),row.GetString(1),row.GetString(2),row.GetString(3));
         }
-        var notice = new Notice("test","",null,"Амигдала","Пробное уведомление. Всё работает!","");
-        return await Send(device,notice,60,context.RequestAborted) ? Results.Ok()
+        return await Send(device,Notice.Test,60,context.RequestAborted) ? Results.Ok()
             : Results.Json("Не удалось отправить уведомление. Проверьте подписку.",statusCode:502);
     }
 

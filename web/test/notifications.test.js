@@ -23,9 +23,10 @@ function setup(windows=[]) {
 
 test('notification opens the date of the action, including tomorrow after midnight',async()=>{
   const {send,shown,opened}=setup()
-  const message={kind:'actions',day:'2027-01-04',time:'00:10',tag:'actions-2027-01-04-00:10',title:'Амигдала · 00:10',body:'Чтение'}
+  const message={kind:'actions',day:'2027-01-04',time:'00:10',tag:'actions-2027-01-04-00:10',title:'Чтение',body:'Завтра в 00:10'}
   await send('push',{data:{json:()=>message}})
   assert.equal(shown[0].tag,message.tag)
+  assert.equal(shown[0].title,message.title)
   assert.equal(shown[0].body,message.body)
   await send('notificationclick',{notification:{...shown[0],close(){}}})
   assert.deepEqual(opened,['/#notice=actions&day=2027-01-04&time=00%3A10'])
