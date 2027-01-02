@@ -78,6 +78,7 @@ export function nightLayout(crop = full) {
     birds:visible(1190,260) || visible(1390,275),
     stars:count>0,
     moon:visible(1190,302) || visible(1274,275) || visible(1190,215),
+    snow:visible(1540,244),
     mist:visible(1100,512) || visible(1410,532),
     gust:visible(1120,637), water:visible(1184,634),
     boat:visible(1325,611), bite:visible(1436,554),
@@ -87,7 +88,7 @@ export function nightLayout(crop = full) {
   return {glints,span,flight,meteor,meteors,entry,tipFlex,small,travel,available}
 }
 
-const seconds = {gust:5.7, mist:8.6, water:8.6, boat:8.6, pine:5.8, birds:12, stars:18, moon:8.6, bite:3.43, meteor:8.6}
+const seconds = {gust:5.7, mist:8.6, water:8.6, boat:8.6, pine:5.8, birds:12, stars:18, moon:8.6, bite:3.43, meteor:8.6, snow:14}
 const effects = Object.keys(seconds)
 
 function shuffle(random,items) {

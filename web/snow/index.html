@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Снег над Фудзи</title>
+  <link rel="icon" href="/mark.svg">
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    import { createApp } from 'vue'
+    import '@fontsource-variable/manrope'
+    import '../src/style.css'
+    import Snow from './Snow.vue'
+    createApp(Snow).mount('#app')
+  </script>
+</body>
+</html>

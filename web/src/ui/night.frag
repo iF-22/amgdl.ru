@@ -5,6 +5,7 @@ uniform vec3 clock; // seconds in view, age of bite, shooting star progress
 uniform vec4 air;   // moon, mist, stars, flight progress
 uniform vec4 shore; // water, boat progress, pine, travelling gust
 uniform vec2 view;  // foreground displacement in pixels of the painting
+uniform float snow; // progress of the gust over the summit
 uniform float entrance;
 uniform float tipFlex;
 uniform float smallArt;
@@ -189,20 +190,9 @@ float shootingStar(vec2 p) {
   return fade * (head + taper*streak);
 }
 
+#include "weather.glsl"
+
 // Smooth, anisotropic noise keeps the veils stretched along the valley.
-float hash(vec2 p) {
-  vec3 h = fract(p.xyx * vec3(.1031,.1030,.0973));
-  h += dot(h,h.yzx + 33.33);
-  return fract((h.x+h.y)*h.z);
-}
-
-float noiseAt(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f*f*(3.-2.*f);
-  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
-             mix(hash(i+vec2(0,1)),hash(i+1.),f.x), f.y);
-}
-
 float veil(vec2 p) {
   float field = .57*noiseAt(p) + .3*noiseAt(2.31*p) + .13*noiseAt(5.1*p);
   return smoothstep(.29,.72,field);
@@ -368,6 +358,12 @@ void main() {
   if (air.z > 0. && p.y < 260.) rgb += starlight(p) * vec3(.79,.89,1.);
   if (clock.z > 0.) rgb += shootingStar(p) * vec3(.79,.89,1.);
   if (glow > 0.) rgb += moonStrength * glow * moonlight(p,rgb,glow);
+  if (snow > 0. && point.x>1396. && point.x<1702. && point.y>188. && point.y<338.) {
+    // The snow follows the mountain, behind the pine and the passing flock.
+    vec4 spray = summitSnow(point-view*mountainDepth,14.*snow);
+    float fade = smoothstep(0.,.10,snow)*(1.-smoothstep(.85,1.,snow));
+    if (spray.a>0.) rgb = mix(rgb,spray.rgb,spray.a*fade*skyThroughPine(uv));
+  }
   if (air.w > 0.) {
     // Flight stays on the sky plane. Use the swaying foreground's coordinates
     // for the occlusion, so branches move across the birds independently.

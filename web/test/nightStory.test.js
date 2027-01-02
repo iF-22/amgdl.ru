@@ -8,7 +8,7 @@ const landscape = {left:0,top:116,right:2170,bottom:682,shade:716,title:{left:89
 const desktop = {left:0,top:157,right:2170,bottom:667,shade:330}
 const seeded = seed=>()=> (seed = seed * 16807 % 2147483647) / 2147483647
 
-const effects = ['birds','bite','boat','gust','meteor','mist','moon','pine','stars','water']
+const effects = ['birds','bite','boat','gust','meteor','mist','moon','pine','snow','stars','water']
 const cropped = {left:550,top:260,right:1400,bottom:690,shade:810}
 const moving = frame=>Object.keys(frame).filter(name=>frame[name]>0).sort()
 
@@ -52,8 +52,8 @@ test('all pairs and triples occur, with no solo or fourth movement even at exact
     if (names.length===2) pairs.add(names.join(' '))
     else triples.add(names.join(' '))
   }
-  assert.equal(pairs.size,45)
-  assert.equal(triples.size,120)
+  assert.equal(pairs.size,55)
+  assert.equal(triples.size,165)
 })
 
 test('a pair hands off at 75–85% of the first ending movement, a triple waits for a slot',()=>{
@@ -90,9 +90,9 @@ test('mist and water last 8.6 s even when they finish together',()=>{
   assert.equal(moving(after).length,2)
 })
 
-test('the moon, boat and meteor take 8.6 seconds and the bite keeps its own clock on every crop',()=>{
+test('the moon, boat and meteor take 8.6 seconds, snow takes 14 and the bite keeps its own clock',()=>{
   for (const crop of [portrait,desktop]) {
-    const lengths = {moon:8.6,meteor:8.6,boat:8.6,bite:3.43*(1+.36*nightLayout(crop).small)}
+    const lengths = {moon:8.6,meteor:8.6,boat:8.6,snow:14,bite:3.43*(1+.36*nightLayout(crop).small)}
     for (const name of Object.keys(lengths)) {
       const sequence = createNightSequence(seeded(712),crop)
       const story = createNightStory(seeded(712))
@@ -109,6 +109,22 @@ test('the moon, boat and meteor take 8.6 seconds and the bite keeps its own cloc
       assert.equal(story(cue.end)[name],0)
     }
   }
+})
+
+test('snow stays in sync across rotation and another movement takes its slot when the summit disappears',()=>{
+  const story = createNightStory(seeded(712))
+  story.resize(portrait)
+  assert.deepEqual(moving(story(0)),['moon','snow'])
+  const {moon,snow} = story(3.5)
+  assert.equal(snow,.25)
+  story.resize(desktop)
+  assert.equal(story(3.5).snow,snow)
+  story.resize(cropped)
+  const frame = story(3.5)
+  assert.equal(story.layout.available.snow,false)
+  assert.equal(frame.snow,0)
+  assert.equal(frame.moon,moon)
+  assert.equal(moving(frame).length,2)
 })
 
 test('all six flights descend in the visible sky clear of the moon and the title',()=>{

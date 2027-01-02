@@ -1,31 +1,9 @@
 import fragment from './night.frag?raw'
+import { sceneProgram } from './sceneProgram'
 import { createNightStory, nightLayout } from './nightStory'
 
-// A single triangle covers the painting. All landmarks in the fragment shader
-// are measured in pixels of the original, regardless of the header crop.
-const vertex = `#version 300 es
-out vec2 point;
-void main() {
-  vec2 uv = vec2(gl_VertexID == 1 ? 2. : 0., gl_VertexID == 2 ? 2. : 0.);
-  point = uv * vec2(2170., 725.);
-  gl_Position = vec4(uv * vec2(2., -2.) + vec2(-1., 1.), 0., 1.);
-}`
-
 function prepare(gl, art) {
-  const program = gl.createProgram()
-  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
-    const shader = gl.createShader(type)
-    gl.shaderSource(shader, source)
-    gl.compileShader(shader)
-    gl.attachShader(program, shader)
-    gl.deleteShader(shader)
-  }
-  gl.linkProgram(program)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    const log = gl.getAttachedShaders(program).map(shader=>gl.getShaderInfoLog(shader)).join(' ')
-    throw new Error(log || gl.getProgramInfoLog(program))
-  }
-  gl.useProgram(program)
+  const program = sceneProgram(gl, fragment)
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, art)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
@@ -35,6 +13,7 @@ function prepare(gl, art) {
   const clock = gl.getUniformLocation(program, 'clock')
   const air = gl.getUniformLocation(program, 'air')
   const shore = gl.getUniformLocation(program, 'shore')
+  const snow = gl.getUniformLocation(program, 'snow')
   const view = gl.getUniformLocation(program, 'view')
   const glints = gl.getUniformLocation(program, 'glints[0]')
   const meteorPath = gl.getUniformLocation(program, 'meteorPath')
@@ -58,6 +37,7 @@ function prepare(gl, art) {
     gl.uniform3f(clock, time, frame.bite, frame.meteor)
     gl.uniform4f(air, frame.moon, frame.mist, frame.stars*layout.span, frame.birds)
     gl.uniform4f(shore, frame.water, frame.boat, frame.pine, frame.gust)
+    gl.uniform1f(snow, frame.snow)
     gl.uniform2f(view, x*layout.travel, y*layout.travel*.5)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
@@ -118,7 +98,7 @@ export function createScene(surface, art, tilt) {
     const moving = Math.abs(tilt.x - x) + Math.abs(tilt.y - y) > .001
     // The flock traverses the whole sky, so give it a frame per display refresh.
     if (cue.birds) fps = 60
-    else if (moving || cue.meteor || cue.bite) fps = 30
+    else if (moving || cue.meteor || cue.bite || cue.snow) fps = 30
     else fps = cue.water || cue.gust || cue.boat || cue.pine || cue.mist ? 24 : 15
     draw(time + phase, cue, x, y, story.layout)
   }

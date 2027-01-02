@@ -169,6 +169,52 @@ test('луна, ореол и дорожка плавно светлеют и г
   }
 })
 
+test('метель плавно появляется и гаснет у вершины, оставляя остальной кадр неизменным',async({page})=>{
+  await page.emulateMedia({colorScheme:'dark'})
+  await page.goto(site+'/#demo')
+  await page.waitForFunction(()=>{
+    const gl = document.querySelector('.plan-hero canvas')?.getContext('webgl2')
+    return !!gl?.getParameter(gl.CURRENT_PROGRAM)
+  })
+  const changes = await page.locator('.plan-hero canvas').evaluate(el=>{
+    const gl = el.getContext('webgl2')
+    const program = gl.getParameter(gl.CURRENT_PROGRAM)
+    const uniform = name=>gl.getUniformLocation(program,name)
+    const {width,height} = el
+    // Keep the other two movements and the viewing angle fixed.
+    gl.uniform3f(uniform('clock'),42,0,0)
+    gl.uniform2f(uniform('view'),18,-9)
+    gl.uniform4f(uniform('air'),0,0,0,.645)
+    gl.uniform4f(uniform('shore'),0,0,1,0)
+    function render(progress) {
+      gl.uniform1f(uniform('snow'),progress)
+      gl.drawArrays(gl.TRIANGLES,0,3)
+      const pixels = new Uint8Array(4*width*height)
+      gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+      return pixels
+    }
+    const base = render(0)
+    return [.005,.6,.995,1].map(progress=>{
+      const pixels = render(progress)
+      let peak = 0, outside = 0
+      for (let i=0; i<pixels.length; i+=4) {
+        const change = Math.abs(pixels[i+1]-base[i+1])
+        if (!change) continue
+        const x = (i/4%width+.5)*2170/width
+        const y = 725-(Math.floor(i/4/width)+.5)*725/height
+        if (x>=1390 && x<=1710 && y>=180 && y<=345) peak += change
+        else outside += change
+      }
+      return {peak,outside}
+    })
+  })
+  const [start,wind,fade,end] = changes.map(change=>change.peak)
+  expect(wind).toBeGreaterThan(100)
+  expect(Math.max(start,fade)).toBeLessThan(wind*.05)
+  expect(end).toBe(0)
+  expect(changes.every(change=>change.outside===0)).toBe(true)
+})
+
 test('звёзды и сосна учитывают границы шапки при смене ширины и ориентации',async({page})=>{
   await page.emulateMedia({colorScheme:'dark'})
   await page.addInitScript(()=>{

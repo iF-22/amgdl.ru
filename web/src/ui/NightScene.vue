@@ -53,7 +53,9 @@ watch(canvas, (surface, _, cleanup)=>{
 <template>
   <div v-if="dark" class="night-scene" aria-hidden="true">
     <div class="painting">
-      <canvas v-if="motionAllowed" ref="canvas"/>
+      <slot>
+        <canvas v-if="motionAllowed" ref="canvas"/>
+      </slot>
     </div>
   </div>
 </template>
