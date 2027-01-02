@@ -1,4 +1,6 @@
 <script setup>
+import FormNotice from './ui/FormNotice.vue'
+import TextField from './ui/TextField.vue'
 import { DialogTitle, CheckboxRoot, CheckboxIndicator } from 'reka-ui'
 import { watch, ref, onMounted, onUnmounted } from 'vue'
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
@@ -218,8 +220,8 @@ onUnmounted(()=>{
     <template v-else-if="view==='recover'">
       <DialogTitle>Восстановить доступ</DialogTitle>
       <p>Введите код и создайте новый ключ. Прежние ключи и код перестанут действовать, остальные сеансы завершатся. Цели сохранятся.</p>
-      <form @submit.prevent="enter('recover')">
-        <label>Код восстановления<input v-model.trim="input" required autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="60" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label>
+      <form @submit.prevent="enter('recover')" @input="error=''">
+        <TextField label="Код восстановления" v-model="input" required autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="60" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"/>
         <button class="primary" :disabled="busy || !input">Создать новый ключ</button>
       </form>
       <button :disabled="busy" @click="input='';open('login')">Назад</button>
@@ -315,8 +317,8 @@ onUnmounted(()=>{
       <button class="primary" :disabled="busy" @click="manage">{{messages[view][2]}}</button>
       <button :disabled="busy" @click="open('account')">Отмена</button>
     </template>
-    <p v-if="busy" role="status">Подождите…</p>
-    <p v-if="error" class="danger" role="alert">{{error}}</p>
+    <div v-if="busy" class="toast toast-local" role="status">Подождите…</div>
+    <FormNotice v-model="error"/>
   </div>
 </template>
 

@@ -1,8 +1,8 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { parseDate } from '@internationalized/date'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-vue-next'
-import { CalendarRoot, CalendarHeader, CalendarHeading, CalendarPrev, CalendarNext, CalendarGrid,
+import { Label, CalendarRoot, CalendarHeader, CalendarHeading, CalendarPrev, CalendarNext, CalendarGrid,
   CalendarGridHead, CalendarGridBody, CalendarGridRow, CalendarHeadCell, CalendarCell, CalendarCellTrigger } from 'reka-ui'
 import { formatDay } from '../plan'
 import Modal from './Modal.vue'
@@ -10,8 +10,10 @@ import Modal from './Modal.vue'
 const props = defineProps({label:String, min:String, max:String, disabled:Boolean, caption:String})
 const date = defineModel({type:String, required:true})
 const open = ref(false)
+const id = useId()
 const display = computed(()=>props.caption || (date.value
   ? formatDay(date.value,{day:'numeric',month:'long',year:'numeric'}).replace(' г.','') : 'Укажите дату'))
+const shortDate = computed(()=>date.value && formatDay(date.value,{day:'2-digit',month:'2-digit',year:'numeric'}))
 const outOfRange = computed(()=>!date.value || (props.min && date.value<props.min) || (props.max && date.value>props.max))
 function pick(day) {
   date.value = day.toString()
@@ -21,15 +23,16 @@ function pick(day) {
 
 <template>
   <div :class="caption?'period':'field'">
-    <span v-if="!caption">{{label}}</span>
+    <Label v-if="!caption" :for="id">{{label}}</Label>
     <Modal v-model:open="open" :title="label" size="picker">
       <template #trigger>
-        <button type="button" :class="caption?'date-label':'control'" :disabled="disabled"
+        <button type="button" :id="id" :class="caption?'date-label':'control'" :disabled="disabled"
           :aria-label="label+', '+display" :aria-invalid="!!outOfRange">
-          <CalendarDays :size="17"/>{{display}}
+          <CalendarDays :size="17"/><span class="long-date">{{display}}</span>
+          <span v-if="!caption" class="short-date">{{shortDate || display}}</span>
         </button>
       </template>
-      <CalendarRoot v-slot="{grid,weekDays}" locale="ru-RU" :week-starts-on="1" weekday-format="short"
+      <CalendarRoot v-slot="{grid,weekDays}" locale="ru-RU" :week-starts-on="1" weekday-format="short" fixed-weeks :calendar-label="label"
         :model-value="date?parseDate(date):null" :min-value="min?parseDate(min):undefined"
         :max-value="max?parseDate(max):undefined" prevent-deselect @update:model-value="pick">
         <CalendarHeader class="cal-head">
@@ -55,18 +58,32 @@ function pick(day) {
 </template>
 
 <style scoped>
-.date-label{font-weight:700;min-height:36px}
+.field{container-type:inline-size}
+.date-label{width:100%;font-weight:700;height:38px;line-height:1.35}
+.control{white-space:nowrap;font-variant-numeric:tabular-nums}
+.short-date{display:none}
+@container(max-width:205px){
+  .control .long-date{display:none}
+  .short-date{display:inline}
+  .control{font-size:15px;gap:7px;padding-inline:9px}
+}
+@container(max-width:139px){.control svg{display:none}}
 .cal-head{display:flex;align-items:center;justify-content:space-between;font-size:16px;font-weight:700}
 .cal-head :not(button)::first-letter{text-transform:uppercase}
 table{width:100%;table-layout:fixed;border-spacing:0;text-align:center;font-size:15px;font-variant-numeric:tabular-nums}
 th{height:36px;font-size:14px;color:var(--muted);font-weight:600}
 td{padding:1px}
-.cal-day{display:grid;place-items:center;aspect-ratio:1;border-radius:12px;cursor:pointer}
+.cal-day{display:grid;place-items:center;height:46px;border-radius:12px;cursor:pointer}
 .cal-day[data-outside-view],.cal-day[data-disabled]{color:var(--muted);opacity:.5}
 .cal-day[data-disabled]{cursor:default}
 .cal-day:not([data-disabled],[data-selected]):hover{background:var(--soft)}
 .cal-day[data-today]{box-shadow:inset 0 0 0 1px var(--accent)}
 .cal-day[data-selected]{background:var(--red);color:white}
 .cal-day:focus-visible{outline:2px solid var(--ink)}
+/* A touch picker can open before the previous field's keyboard has closed. */
+@media not (any-pointer:coarse){
+  .cal-day{height:clamp(28px,calc((100dvh - 200px) / 6),46px)}
+  @media(max-height:460px){th{height:24px}.cal-head{height:32px}}
+}
 @media(max-width:540px){.date-label svg{display:none}}
 </style>

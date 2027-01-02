@@ -1,10 +1,11 @@
 <script setup>
 import { ToggleGroupRoot, ToggleGroupItem } from 'reka-ui'
 import { weekdays } from '../plan'
+defineProps({disabled:Boolean})
 const days = defineModel({type:Array, required:true})
 </script>
 <template>
-  <ToggleGroupRoot type="multiple" v-model="days" class="weekdays" aria-label="Дни повторения">
+  <ToggleGroupRoot type="multiple" :disabled="disabled" v-model="days" class="weekdays" aria-label="Дни повторения">
     <ToggleGroupItem v-for="(day,i) in weekdays" :key="i" :value="i">{{day}}</ToggleGroupItem>
   </ToggleGroupRoot>
 </template>

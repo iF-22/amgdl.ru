@@ -1,6 +1,9 @@
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
-import { DialogTitle, ProgressRoot, ProgressIndicator, CollapsibleRoot, CollapsibleTrigger, CollapsibleContent, ToastProvider, ToastRoot, ToastDescription, ToastViewport } from 'reka-ui'
+import FormNotice from './ui/FormNotice.vue'
+import TextField from './ui/TextField.vue'
+import NumberField from './ui/NumberField.vue'
+import { ref, computed, watch } from 'vue'
+import { ConfigProvider, DialogTitle, ProgressRoot, ProgressIndicator, CollapsibleRoot, CollapsibleTrigger, CollapsibleContent, ToastProvider, ToastRoot, ToastDescription, ToastViewport } from 'reka-ui'
 import Modal from './ui/Modal.vue'
 import GoalName from './ui/GoalName.vue'
 import WeekCalendar from './ui/WeekCalendar.vue'
@@ -26,6 +29,7 @@ import { usePlan } from './usePlan'
 import { canPush, setPush } from './api'
 
 const props = defineProps({ initialPage: String, entry:String })
+const stableGutter = CSS.supports('scrollbar-gutter: stable')
 const page = ref(props.initialPage)
 const today = ref(dateKey(new Date()))
 const selected = ref(today.value)
@@ -65,14 +69,9 @@ function selectDay(day) {
   selected.value = day
   monday.value = mondayOf(day)
 }
-async function pickCalendarDay(day, button) {
-  if (!isDay.value) return go('day', day)
-  // On mobile both task lists sit above the calendar and can change height.
-  const top = button.getBoundingClientRect().top
-  selectDay(day)
-  await nextTick()
-  const shift = button.getBoundingClientRect().top - top
-  if (shift) window.scrollBy(0, shift)
+function pickCalendarDay(day) {
+  if (isDay.value) selectDay(day)
+  else go('day', day)
 }
 function shiftWeek(offset) {
   monday.value = addDays(monday.value,offset*7)
@@ -162,6 +161,11 @@ const week = computed(()=> weekdays.map((name,i)=>{
   const label = (key===today.value?'Сегодня, ':'')+formatDay(key)+' · '+summary
   return {name,key,day:parseDay(key).getDate(),progress,label}
 }))
+const weekLabel = computed(()=>{
+  const last = week.value[6].key
+  const first = monday.value.slice(0,7)===last.slice(0,7) ? parseDay(monday.value).getDate() : formatDay(monday.value)
+  return first+' — '+formatDay(last)
+})
 const reports = computed(()=>goals.value
   .map(g=>weeklyGoal(plan.value,g,monday.value,today.value))
   .filter(r=>r.rows.length || plan.value.reviews[monday.value]?.checks?.[r.goal.id] || monday.value>=mondayOf(today.value)))
@@ -204,6 +208,7 @@ function toggle(t) {
   })
 }
 const draft = ref({})
+watch(draft, ()=>{ error.value='' }, {deep:true})
 const copy = v=>JSON.parse(JSON.stringify(v))
 const owner = computed(()=>demo.value ? 'demo' : account.value?.id)
 const created = ref(null)
@@ -239,21 +244,23 @@ const taskGoal = computed(()=>goalMap.value.get(draft.value.goal))
 const currentResult = computed(()=> {
   const goal = draft.value
   // A cleared number input is an empty string until another number is entered.
-  return Number.isFinite(goal.baseline) ? resultAt(plan.value,goal,today.value) : undefined
+  if (Number.isFinite(goal.baseline) && goal.baseline>=0 && goal.baseline<=1000000000)
+    return resultAt(plan.value,goal,today.value)
 })
 const measured = id=>Object.values(plan.value.reviews).some(r=>typeof r.checks?.[id]?.actual==='number')
-const sumUnit = computed(()=>{
-  const g=taskGoal.value
-  return g && automatic(g) && (!draft.value.effort || matchesUnit(draft.value,g)) ? g.unit : undefined
-})
+// Decide whether the unit is linked when opening or switching goals.
+// Typing a matching unit must never replace the focused input.
+const sumUnit = ref()
 function syncActionUnit() {
   const g=taskGoal.value
-  if (g && automatic(g) && !matchesUnit(draft.value,g)) draft.value.effort={amount:'',unit:g.unit}
+  sumUnit.value = g && automatic(g) ? g.unit : undefined
+  if (sumUnit.value && !matchesUnit(draft.value,g)) draft.value.effort={amount:'',unit:g.unit}
 }
 function editTask(task, goalId) {
   if (!goals.value.length) return editGoal()
   draft.value = task ? copy(task) : {title:'',goal:goalId||goals.value[0].id,time:'',start:selected.value,days:[0,1,2,3,4,5,6],done:[]}
   if (!task) syncActionUnit()
+  else sumUnit.value = automatic(taskGoal.value) && (!task.effort || matchesUnit(task,taskGoal.value)) ? taskGoal.value.unit : undefined
   show('task')
 }
 async function saveItem() {
@@ -365,7 +372,7 @@ watch(pending,loading=>{
   if (ticket) {
     access.value='approve'
     show('access')
-  } else if (props.entry==='demo') toggleDemo()
+  } else if (props.entry==='demo' && !guiding.value) enterDemo()
   else if (props.entry==='login') login()
 })
 watch([pending,guiding,account,offline],()=>{
@@ -400,6 +407,8 @@ function push(enabled) {
 </script>
 
 <template>
+  <ConfigProvider locale="ru-RU" :scroll-body="!stableGutter"
+    :translations="{numberFieldRoleDescription:'Числовое поле',dateFieldHour:'Часы',dateFieldMinute:'Минуты',dateFieldEmpty:'Пусто'}">
   <PlanNav :page="page" :account="account" :pending="pending||saving" :demo="demo" @demo="toggleDemo" @select="selectSection" @account="login()" @notifications="openBell"/>
   <main @click.capture="focusTrigger" class="shell" :class="{planning:guiding}">
     <div v-if="!demo && (offline||unsent) && !saving && !conflict" role="status" class="offline">
@@ -437,7 +446,7 @@ function push(enabled) {
       <div v-if="page!=='goals'" class="date">
         <button class="icon" title="Назад" @click="movePeriod(-1)"><ChevronLeft/></button>
         <DatePicker label="Выбрать дату" :model-value="isDay ? selected : monday" @update:model-value="selectDay"
-          :caption="isDay ? dateLabel : formatDay(monday)+' — '+formatDay(week[6].key)"/>
+          :caption="isDay ? dateLabel : weekLabel"/>
         <button class="icon" title="Вперёд" @click="movePeriod(1)"><ChevronRight/></button>
       </div>
       <h1>{{title}}</h1>
@@ -471,7 +480,7 @@ function push(enabled) {
       </section>
       <aside>
         <WeekCalendar :week="week" :today="today" :selected="selected"
-          :title="currentWeek?'Эта неделя':formatDay(monday)+' — '+formatDay(week[6].key)"
+          :title="currentWeek?'Эта неделя':weekLabel"
           @shift="shiftWeek" @pick="pickCalendarDay"/>
         <DayList v-if="isDay" finished :list="finished" :goals="goalMap" :disabled="saving||pending"
           :day="selected" @log="logEffort" @edit="editTask" @toggle="toggle" @goal="editGoal"/>
@@ -527,34 +536,35 @@ function push(enabled) {
   <Modal :open="!!dialog" :size="dialog==='weekly'?'wide':dialog==='goal'?'editor':''"
     :art="dialog==='goal' || dialog==='task'" :locked="locked||saving||busy" @update:open="!$event && close()">
     <WeeklyReview v-if="dialog==='weekly'" :info="reviewed" :saving="saving" :save="commitReview"/>
-    <form v-if="dialog==='task'||dialog==='goal'" class="item-form" :class="{'task-editor':dialog==='task'}" @submit.prevent="saveItem" @input="error=''">
+    <form v-if="dialog==='task'||dialog==='goal'" class="item-form" :class="{'task-editor':dialog==='task'}" @submit.prevent="saveItem">
       <DialogTitle>{{dialog==='goal'?'Изменить цель':draft.id?'Изменить действие':'Новое действие'}}</DialogTitle>
-      <template v-if="dialog==='goal'">
-        <GoalName v-model="draft" label="Название цели"/>
-        <CollapsibleRoot v-if="draft.vision||draft.obstacle||draft.approach">
-          <CollapsibleTrigger class="disclosure">Прежние заметки о цели<ChevronDown :size="16"/></CollapsibleTrigger>
-          <CollapsibleContent><p>{{draft.vision}}</p><p>{{draft.obstacle}}</p><p>{{draft.approach}}</p></CollapsibleContent>
-        </CollapsibleRoot>
-        <MeasurementFields v-model="draft" :today="today" editing :measured="measured(draft.id)" :current="currentResult"/>
-        <p v-if="automatic(draft) && !plan.tasks.some(t=>contributes(t,draft))">Пока нет действий в единицах цели. После сохранения добавьте действие с объёмом «{{draft.unit}}».</p>
-      </template>
-      <template v-else>
-        <label>Что я сделаю?<input data-initial-focus required v-model.trim="draft.title" maxlength="130" placeholder="Например, пройду 5 000 шагов"></label>
-        <ChoiceField label="Для какой цели?" :model-value="draft.goal" :options="goals" :disabled="!!draft.entries || !!draft.done.length"
-          @update:model-value="draft.goal=$event;syncActionUnit()"/>
-        <div class="schedule-fields">
-          <DatePicker label="Дата начала" v-model="draft.start" :disabled="!!draft.until || !!draft.entries || !!draft.done.length"/>
-          <TimeField v-model="draft.time"/>
-        </div>
-        <EffortFields v-model="draft.effort" :entries="draft.entries" :unit="sumUnit"/>
-        <p v-if="automatic(taskGoal) && draft.effort && !sumUnit">Единицы отличаются от цели. Этот объём учитывается отдельно.</p>
-        <div class="field">
-          <span>Повторение</span>
-          <DayPicker v-model="draft.days"/>
-          <p>{{draft.days.length===7?'Каждый день':draft.days.length?'В выбранные дни недели':'Один раз в дату начала'}}</p>
-        </div>
-      </template>
-      <p class="danger" v-if="error" role="alert">{{error}}</p>
+      <div class="item-fields">
+        <template v-if="dialog==='goal'">
+          <GoalName v-model="draft" label="Название цели"/>
+          <CollapsibleRoot v-if="draft.vision||draft.obstacle||draft.approach">
+            <CollapsibleTrigger class="disclosure">Прежние заметки о цели<ChevronDown :size="16"/></CollapsibleTrigger>
+            <CollapsibleContent><p>{{draft.vision}}</p><p>{{draft.obstacle}}</p><p>{{draft.approach}}</p></CollapsibleContent>
+          </CollapsibleRoot>
+          <MeasurementFields v-model="draft" :today="today" editing :measured="measured(draft.id)" :current="currentResult"
+            :has-actions="plan.tasks.some(t=>contributes(t,draft))"/>
+        </template>
+        <template v-else>
+          <TextField label="Что я сделаю?" data-initial-focus required v-model="draft.title" maxlength="130" placeholder="Например, пройду 5 000 шагов"/>
+          <ChoiceField label="Для какой цели?" :model-value="draft.goal" :options="goals" :disabled="!!draft.entries || !!draft.done.length"
+            @update:model-value="draft.goal=$event;syncActionUnit()"/>
+          <div class="schedule-fields">
+            <DatePicker label="Дата начала" v-model="draft.start" :disabled="!!draft.until || !!draft.entries || !!draft.done.length"/>
+            <TimeField v-model="draft.time"/>
+          </div>
+          <EffortFields v-model="draft.effort" :entries="draft.entries" :unit="sumUnit"/>
+          <p v-if="automatic(taskGoal) && !sumUnit">В сумму входят только записи в единицах цели ({{taskGoal.unit}}).</p>
+          <div class="field">
+            <span>Повторение</span>
+            <DayPicker v-model="draft.days"/>
+            <p>{{draft.days.length===7?'Каждый день':draft.days.length?'В выбранные дни недели':'Один раз в дату начала'}}</p>
+          </div>
+        </template>
+      </div>
       <div class="item-actions">
         <Modal v-if="draft.id" v-model:open="removing" :locked="saving" size="confirm" :title="'Удалить «'+draft.title+'»?'">
           <template #trigger>
@@ -573,18 +583,15 @@ function push(enabled) {
     <form v-if="dialog==='log'" @submit.prevent="saveEffort">
       <DialogTitle>{{draft.title}}</DialogTitle>
       <p>{{formatDay(draft.key)}} · План на день — {{draft.target}} {{draft.unit}}</p>
-      <label>Всего за день, {{draft.unit}}
-        <input data-initial-focus type="number" required min="0" max="1000000" step="any" v-model.number="draft.actual" @focus="$event.target.select()">
-      </label>
-      <p>{{draft.actual >= draft.target ? 'Действие перейдёт в «Сделано».' : 'Сохраним прогресс. Когда достигнете плана, действие перейдёт в «Сделано».'}}</p>
+      <NumberField :label="'Всего за день, '+draft.unit" data-initial-focus required :max="1000000"
+        v-model="draft.actual" @focus="$event.target.select()"/>
+      <p aria-live="polite">{{draft.actual >= draft.target ? 'Действие перейдёт в «Сделано».' : 'Сохраним частичный результат.'}}</p>
       <button class="primary" :disabled="saving">Сохранить</button>
     </form>
     <form v-if="dialog==='measure'" @submit.prevent="saveCheck">
       <DialogTitle>{{goalMap.get(draft.goal).title}}</DialogTitle>
       <p>Сейчас · {{goalMap.get(draft.goal).value}} {{draft.unit}}</p>
-      <label>Новый результат, {{draft.unit}}
-        <input data-initial-focus required type="number" step="any" min="0" v-model.number="draft.actual" @focus="$event.target.select()">
-      </label>
+      <NumberField :label="'Новый результат, '+draft.unit" data-initial-focus required v-model="draft.actual" @focus="$event.target.select()"/>
       <p>Повторный ввод обновит результат за эту неделю.</p>
       <button class="primary" :disabled="saving">Сохранить</button>
     </form>
@@ -592,18 +599,18 @@ function push(enabled) {
       <DialogTitle>{{goalMap.get(draft.goal).title}}</DialogTitle>
       <p>Неделя с {{formatDay(draft.week)}} · укажите общий результат на момент проверки.</p>
       <div class="fields">
-        <label>Ориентир, {{draft.unit}}<input type="number" step="any" min="0" v-model.number="draft.expected"></label>
-        <label>Результат, {{draft.unit}}<input data-initial-focus type="number" step="any" min="0" :disabled="draft.week>today" v-model.number="draft.actual" placeholder="Позже"></label>
+        <NumberField :label="'Ориентир, '+draft.unit" v-model="draft.expected"/>
+        <NumberField :label="'Результат, '+draft.unit" data-initial-focus :disabled="draft.week>today" v-model="draft.actual" placeholder="Позже"/>
       </div>
       <p>Ориентир можно пропустить. Повторный замер обновит результат за эту неделю.</p>
-      <label>Что повлияло на результат?<textarea v-model.trim="draft.lesson" maxlength="400"></textarea></label>
-      <label>Что продолжу или изменю?<textarea v-model.trim="draft.adjust" maxlength="400"></textarea></label>
+      <TextField multiline label="Что повлияло на результат?" v-model="draft.lesson" maxlength="400"/>
+      <TextField multiline label="Что продолжу или изменю?" v-model="draft.adjust" maxlength="400"/>
       <button class="primary" :disabled="saving">Сохранить</button>
     </form>
     <form v-if="dialog==='review'" @submit.prevent="saveReview">
       <DialogTitle>Заметки недели</DialogTitle>
-      <label>Что получилось и что помешало?<textarea data-initial-focus maxlength="1000" v-model="draft.result"></textarea></label>
-      <label>Что изменить на следующей неделе?<textarea maxlength="1000" v-model="draft.adjust"></textarea></label>
+      <TextField multiline preserve-spaces label="Что получилось и что помешало?" data-initial-focus maxlength="1000" v-model="draft.result"/>
+      <TextField multiline preserve-spaces label="Что изменить на следующей неделе?" maxlength="1000" v-model="draft.adjust"/>
       <button class="primary" :disabled="saving">Сохранить</button>
     </form>
     <AccessPanel v-if="dialog==='access'" :initial="access" :ticket="ticket" :unsent="unsent"
@@ -636,8 +643,8 @@ function push(enabled) {
         </CollapsibleContent>
       </CollapsibleRoot>
     </form>
-    <p class="danger" v-if="error && dialog!=='goal' && dialog!=='task'" role="alert">{{error}}</p>
-    <div v-if="toast" role="status">{{toast}}</div>
+    <FormNotice v-model="error"/>
+    <div v-if="toast" class="toast toast-local" role="status">{{toast}}</div>
   </Modal>
   <ToastProvider label="Уведомление" :duration="5000">
     <ToastRoot v-if="toast" :key="notificationId" class="toast" @update:open="!$event && (toast='')">
@@ -645,4 +652,5 @@ function push(enabled) {
     </ToastRoot>
     <ToastViewport :hidden="!!dialog" class="toast-viewport" label="Уведомления"/>
   </ToastProvider>
+  </ConfigProvider>
 </template>

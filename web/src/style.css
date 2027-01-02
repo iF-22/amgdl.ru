@@ -6,6 +6,7 @@
   --nav-bottom:max(18px,env(safe-area-inset-bottom));--nav-height:62px;
   --nav-space:calc(var(--nav-bottom) + var(--nav-height) + 18px);
   scroll-padding-bottom:var(--nav-space);
+  scrollbar-gutter:stable;
   -webkit-text-size-adjust:100%;
   font:500 15px/1.5 'Manrope Variable',Arial,sans-serif;
   color:var(--ink);background:var(--bg);color-scheme:light;
@@ -33,7 +34,9 @@ main{padding:max(30px,env(safe-area-inset-top)) 0 var(--nav-space)}
 .hero:before,.hero:after{content:'';position:absolute;inset:0;z-index:-1}
 .hero:before{background:var(--art) no-repeat center 68%/cover}
 .hero:after{background:linear-gradient(90deg,color-mix(in srgb,var(--mist) 75%,transparent),transparent 56%)}
-.date{gap:9px;margin-left:-7px;font-size:15px;font-weight:650}
+.hero:has(.date) h1,.day-status{width:100%}
+.date{width:min(100%,342px);gap:9px;margin-left:-7px;font-size:15px;font-weight:650}
+.period{flex:1;min-width:0}
 .date .icon,.arrows .icon{width:28px;height:32px}
 .date svg,.arrows svg{width:18px;height:18px}
 .date .icon:hover{background:#ffffff30}
@@ -44,7 +47,7 @@ h1{font-size:clamp(44px,4.6vw,60px);font-weight:800;line-height:1.13;letter-spac
 .compact:before{background-position:center 55%}
 .compact .primary{margin-top:-5px}
 .layout,.goals{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(355px,1fr);align-items:start;gap:24px;margin-top:24px}
-aside{display:grid;gap:20px;min-width:0}
+aside{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;min-width:0}
 .panel{padding:24px 28px;background:var(--paper);border-radius:23px;border:1px solid var(--line);box-shadow:0 5px 20px #16213205;min-width:0}
 .panel-title,.metric{justify-content:space-between}
 h2{font-size:22px;line-height:1.32;font-weight:750;letter-spacing:-.65px}
@@ -81,6 +84,9 @@ h3{font-size:17px;font-weight:700}
 aside .panel{padding:21px 23px 24px}
 aside h2{font-size:20px;letter-spacing:-.5px}
 .arrows{gap:3px;margin:-3px -6px -3px 0}
+.calendar{container-type:inline-size}
+.calendar .panel-title{min-height:32px}
+.calendar h2{white-space:nowrap;font-size:clamp(16px,6cqw,20px)}
 .week{--ring:#168554;--today:#2468b7;display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:17px -5px 0}
 [data-theme=dark] .week{--ring:#58d899;--today:#8abfff}
 .week button{min-width:0;flex-direction:column;gap:9px;color:var(--muted);font-size:13px}
@@ -163,7 +169,7 @@ aside h2{font-size:20px;letter-spacing:-.5px}
   .hero:before{background-size:auto 100%;background-position:39% center}
   .hero:after{background:linear-gradient(90deg,var(--mist) 2%,color-mix(in srgb,var(--mist) 90%,transparent) 23%,transparent 65%)}
   .hero h1{font-size:clamp(32px,9vw,42px);max-width:62%;line-height:1.08}
-  .date-label{max-width:65vw}
+  .hero:has(.date) h1{max-width:100%;white-space:nowrap}
   .date .icon{width:25px}
   .date svg{width:16px}
   h1{margin:1px 0 15px}
@@ -203,7 +209,8 @@ aside .finished{padding-bottom:8px}
   .finished .tag{max-width:calc(100% - 38px)}
 }
 @media(max-width:735px){
-  .finished{order:-1}
+  .layout>aside{display:contents}
+  .calendar{order:-1}
   .finished .task{min-height:80px}
   .finished .more{margin-left:-3px}
   .count{font-size:13px;min-width:23px;height:23px}
@@ -241,7 +248,7 @@ a.all{text-decoration:none;display:inline-flex;align-items:center;gap:4px;font-w
 .meter svg{color:white;stroke-width:3}
 .finished .meter{width:22px;height:22px}
 @media(max-width:900px){.meter{grid-row:1/4}.task:has(.meter) .more{grid-row:1/4}}
-@media(max-width:735px){.day-status{display:grid;gap:3px;font-size:13px}}
+@media(max-width:735px){.day-status{gap:9px;font-size:13px;flex-wrap:nowrap;white-space:nowrap}}
 .welcome h1{margin-bottom:0}
 .welcome .panel{margin-top:22px;text-align:center;padding:clamp(24px,5vw,56px) 18px}
 .welcome p,.welcome small{color:var(--muted);max-width:460px;margin:12px auto 0}

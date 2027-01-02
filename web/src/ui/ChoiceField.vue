@@ -1,39 +1,58 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { ListboxRoot, ListboxContent, ListboxItem, ListboxItemIndicator } from 'reka-ui'
+import { FieldRoot, FieldLabel, SelectRoot, SelectTrigger, SelectValue, SelectIcon, SelectPortal,
+  SelectContent, SelectViewport, SelectItem, SelectItemText, SelectItemIndicator } from 'reka-ui'
 import { Check, ChevronDown } from 'lucide-vue-next'
-import Modal from './Modal.vue'
 
-const props = defineProps({label:String, options:Array, disabled:Boolean})
+defineProps({label:String, options:Array, disabled:Boolean})
 const selected = defineModel({required:true})
-const open = ref(false)
-const choice = computed(()=>props.options.find(item=>item.id===selected.value))
+// A phone keyboard can close while Select opens. Use the visible screen's
+// top edge as Reka's anchor so the list cannot flip across a moving trigger.
+const view = window.visualViewport
+const anchor = view && matchMedia('(pointer:coarse)').matches ? {
+  getBoundingClientRect: ()=>new DOMRect(view.offsetLeft,view.offsetTop,view.width,0)
+} : undefined
 </script>
 
 <template>
-  <div class="field">
-    <span>{{label}}</span>
-    <Modal v-model:open="open" :title="label" size="picker">
-      <template #trigger>
-        <button type="button" class="control" :disabled="disabled" :aria-label="label+', '+choice?.title">
-          <slot/><span>{{choice?.title}}</span><ChevronDown :size="16"/>
-        </button>
-      </template>
-      <ListboxRoot :model-value="selected" selection-behavior="replace" @update:model-value="selected=$event">
-        <ListboxContent :aria-label="label">
-          <ListboxItem v-for="item in options" :key="item.id" :value="item.id" class="option" @select="open=false">
-            {{item.title}}<ListboxItemIndicator><Check :size="18"/></ListboxItemIndicator>
-          </ListboxItem>
-        </ListboxContent>
-      </ListboxRoot>
-    </Modal>
-  </div>
+  <FieldRoot class="field" :disabled="disabled">
+    <FieldLabel>{{label}}</FieldLabel>
+    <SelectRoot v-model="selected" :disabled="disabled">
+      <SelectTrigger class="control">
+        <slot/><SelectValue class="selection"/><SelectIcon as-child><ChevronDown :size="16"/></SelectIcon>
+      </SelectTrigger>
+      <SelectPortal>
+        <SelectContent position="popper" :reference="anchor" :align="anchor?'center':'start'" :side-flip="!anchor"
+          :side-offset="anchor?16:5" :collision-padding="10" class="choices" :class="{touch:anchor}" :aria-label="label">
+          <div v-if="anchor" aria-hidden="true" class="caption">{{label}}</div>
+          <SelectViewport>
+            <SelectItem v-for="item in options" :key="item.id" :value="item.id" class="option">
+              <SelectItemText>{{item.title}}</SelectItemText>
+              <SelectItemIndicator><Check :size="18"/></SelectItemIndicator>
+            </SelectItem>
+          </SelectViewport>
+        </SelectContent>
+      </SelectPortal>
+    </SelectRoot>
+  </FieldRoot>
 </template>
 
 <style scoped>
-.control span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.option{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;cursor:pointer;border-radius:12px;font-weight:650}
-.option span{display:flex}
+.selection{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:global(.choices){
+  z-index:20;width:max(208px,var(--reka-select-trigger-width));max-width:var(--reka-select-content-available-width);
+  max-height:min(350px,var(--reka-select-content-available-height));padding:5px;
+  background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 26px #11182726;
+}
+
+:global(.choices.touch){
+  --inset:max(0px,env(safe-area-inset-top) - 16px);
+  margin-top:var(--inset);max-height:min(350px,var(--reka-select-content-available-height) - var(--inset));
+  width:min(372px,calc(100vw - 32px));padding:10px;border-radius:20px;
+  box-shadow:0 6px 26px #11182726,0 0 0 150vmax #0d16265c;
+}
+.caption{padding:6px 12px 12px;font-size:18px;font-weight:750}
+.option{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;min-height:44px;cursor:pointer;border-radius:11px;font-weight:650;overflow-wrap:anywhere;outline:none}
+.option span{display:flex;min-width:0}
 .option[data-highlighted]{background:var(--soft)}
 .option[aria-selected=true]{color:var(--accent);background:var(--tint)}
 </style>
