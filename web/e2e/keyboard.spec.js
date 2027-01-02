@@ -6,6 +6,12 @@ if (new URL(site).hostname!=='localhost') throw new Error('Use an isolated local
 test.use({isMobile:true,hasTouch:true,viewport:{width:390,height:844}})
 const tap = (page,name)=>page.getByRole('button',{name,exact:true}).tap()
 
+async function openNewTask(page) {
+  await page.goto(site+'/#demo')
+  await page.getByRole('link',{name:'Мои цели'}).tap()
+  await tap(page,'Добавить действие')
+}
+
 // Playwright has no system keyboard. Exercise both resizing the document and
 // panning/shrinking only the visual viewport, including intermediate frames.
 async function keyboard(page, height, offsetTop) {
@@ -84,13 +90,13 @@ for (const pan of [false,true]) {
 test('после фокуса и вложенного календаря список остаётся на прежнем месте',async({page})=>{
   await page.setViewportSize({width:390,height:699})
   await page.goto(site+'/#demo')
-  const add = page.getByRole('button',{name:'Добавить',exact:true})
-  await expect(add).toBeVisible()
+  const task = page.getByRole('button',{name:'Почитать книгу после ужина',exact:true})
+  await expect(task).toBeVisible()
   await page.evaluate(async()=>{ await document.fonts.ready; window.scrollTo(0,120) })
   const original = await page.evaluate(()=>scrollY)
   expect(original).toBeGreaterThan(0)
-  await stationary(add,null,async()=>{
-    await add.tap()
+  await stationary(task,null,async()=>{
+    await task.tap()
     await page.getByLabel(/План на день/).tap()
     await keyboard(page,395)
     // Safari can scroll the document on focus even with overflow:hidden.
@@ -137,8 +143,7 @@ test('короткое окно и заметки следуют за клави
 })
 
 test('календарь и списки времени остаются у нижнего края, пока скрывается клавиатура',async({page})=>{
-  await page.goto(site+'/#demo')
-  await tap(page,'Добавить')
+  await openNewTask(page)
   const picker = page.locator('.modal.picker')
   await page.getByLabel('Что я сделаю?').tap()
   await keyboard(page,420)
@@ -160,8 +165,7 @@ test('календарь и списки времени остаются у ни
 })
 
 test('список целей не перескакивает на другую сторону поля при закрытии клавиатуры',async({page})=>{
-  await page.goto(site+'/#demo')
-  await tap(page,'Добавить')
+  await openNewTask(page)
   await page.getByLabel('Что я сделаю?').tap()
   await keyboard(page,380)
   const goal = page.getByRole('combobox',{name:'Для какой цели?'})
@@ -178,8 +182,7 @@ test('список целей не перескакивает на другую 
 
 test('на маленьком экране прокручиваются только перекрытые поля, в том числе время',async({page})=>{
   await page.setViewportSize({width:320,height:568})
-  await page.goto(site+'/#demo')
-  await tap(page,'Добавить')
+  await openNewTask(page)
   const editor = page.locator('.item-form')
   const title = editor.getByLabel('Что я сделаю?')
   const hour = editor.locator('[data-reka-time-field-segment=hour]')

@@ -65,13 +65,15 @@ test('обязательное поле и правило цели исполь�
 
 test('нажатие на кольцо меняет количество, галочка отменяет простую отметку',async({page})=>{
   await page.goto(site+'/#demo')
-  await button(page,'Добавить').click()
+  await page.getByRole('link',{name:'Мои цели'}).click()
+  await button(page,'Добавить действие').click()
   await page.getByLabel('Что я сделаю?').fill('Записать мысли')
   await page.getByRole('switch').click()
   await button(page,'Один раз').click()
   await expect(page.getByText('Один раз в дату начала')).toBeVisible()
   await expect(page.locator('.weekdays [aria-pressed=true]')).toHaveCount(0)
   await button(page,'Сохранить').click()
+  await page.getByRole('link',{name:'Мой день'}).click()
   await page.getByRole('checkbox').check()
   const meter = button(page,/^За день ·/)
   await meter.click()

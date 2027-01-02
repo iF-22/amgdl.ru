@@ -249,7 +249,6 @@ async function finishGuide(guide) {
   }
 }
 function editGoal(goal) {
-  if (!goal) return go('start')
   draft.value = {mode:'manual',frequency:'week',firstCheck:defaultCheck(today.value,'week',goal.due),...copy(goal)}
   draft.value.baseline ??= 0
   if (draft.value.frequency!=='event' && !draft.value.firstCheck)
@@ -273,8 +272,7 @@ function syncActionUnit() {
   if (sumUnit.value && !matchesUnit(draft.value,g)) draft.value.effort={amount:'',unit:g.unit}
 }
 function editTask(task, goalId) {
-  if (!goals.value.length) return editGoal()
-  draft.value = task ? copy(task) : {title:'',goal:goalId||goals.value[0].id,time:'',start:selected.value,days:[0,1,2,3,4,5,6],done:[]}
+  draft.value = task ? copy(task) : {title:'',goal:goalId,time:'',start:selected.value,days:[0,1,2,3,4,5,6],done:[]}
   if (!task) syncActionUnit()
   else sumUnit.value = automatic(taskGoal.value) && (!task.effort || matchesUnit(task,taskGoal.value)) ? taskGoal.value.unit : undefined
   show('task')
@@ -454,7 +452,7 @@ async function pushSaved(message) {
         </div>
         <DayList :list="remaining" :goals="goalMap" :disabled="saving||pending"
           :day="selected" @log="logEffort" @edit="editTask" @toggle="toggle" @goal="editGoal">
-          <button class="primary compact-action" :aria-haspopup="goals.length?'dialog':undefined" @click="editTask()"><Plus/>{{goals.length?'Добавить':'Создать цель'}}</button>
+          <button v-if="!goals.length" class="primary compact-action" @click="go('start')"><Plus/>Создать цель</button>
         </DayList>
       </section>
       <section v-else class="overview results">

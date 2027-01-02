@@ -94,7 +94,8 @@ for (const [width,height] of [[320,568],[390,844],[1280,950]]) {
 
     test('даты, часы, минуты и повторения в редакторе действия',async({page})=>{
       await page.goto(site+'/#demo')
-      await click(page,'Добавить')
+      await page.getByRole('link',{name:'Мои цели'}).click()
+      await click(page,'Добавить действие')
       const editor = page.locator('.item-form')
       const title = editor.getByLabel('Что я сделаю?')
       await stationary(editor,fields, async()=>{
@@ -175,6 +176,7 @@ for (const [width,colorScheme,count] of [[320,'dark',0],[390,'light',1],[820,'li
       return {x,y,height,size:getComputedStyle(el).fontSize}
     })
     await expect(hero).toHaveText('Мой день')
+    await expect(button(page,'Создать цель')).toHaveCount(count ? 0 : 1)
     await page.evaluate(()=>document.fonts.ready)
     const day=await title()
     for (const name of ['Итоги','Мои цели']) {
@@ -199,7 +201,8 @@ for (const [width,colorScheme,count] of [[320,'dark',0],[390,'light',1],[820,'li
 
 test('неполное время и выход за границы числа не сохраняются',async({page})=>{
   await page.goto(site+'/#demo')
-  await click(page,'Добавить')
+  await page.getByRole('link',{name:'Мои цели'}).click()
+  await click(page,'Добавить действие')
   const editor = page.locator('.item-form')
   await editor.getByLabel('Что я сделаю?').fill('Новая привычка')
   const amount = editor.getByLabel(/План на день/)
