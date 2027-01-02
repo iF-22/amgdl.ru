@@ -274,3 +274,70 @@ test('foreign origins and requests without a challenge cannot change account sta
   expect((await post(page,'auth/begin',{action:'add'})).status()).toBe(401)
   expect((await page.request.get(site+'/api/plan')).status()).toBe(401)
 })
+
+test('уведомления выключены по умолчанию, расписание и исключения сохраняются',async({page})=>{
+  await register(page)
+  const owner=await plan(page)
+  expect(owner.settings).toEqual({actions:false,minutes:15,weekly:null,measurement:null})
+  expect(owner.enabled).toBe(false)
+  const day = new Date(Date.now()+4*86400000).toISOString().slice(0,10)
+  const task = {goal:'g',time:'13:00',days:[],start:day,done:[]}
+  const fixture = {
+    goals:[{id:'g',icon:2,title:'Книга',unit:'страниц',value:0,target:100,due:day,frequency:'event'}],
+    tasks:[{...task,id:'a',title:'Прочитать главу'},{...task,id:'b',title:'Сделать заметки'}],
+    reviews:{}
+  }
+  const save=await page.request.put(site+'/api/plan',{headers:{Origin:site},data:{owner:owner.id,plan:fixture,revision:0}})
+  expect(save.ok()).toBe(true)
+  // Keep the worker, API and database real. Substitute only the browser's external push provider.
+  await page.addInitScript(()=>{
+    window.promptCount=0
+    Notification.requestPermission=async()=>{window.promptCount++;return 'granted'}
+    const encode = bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
+    PushManager.prototype.getSubscription=async()=>null
+    PushManager.prototype.subscribe=async()=>{
+      const key = await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveKey'])
+      const p256dh=encode(new Uint8Array(await crypto.subtle.exportKey('raw',key.publicKey)))
+      const auth=encode(crypto.getRandomValues(new Uint8Array(16)))
+      return {endpoint:'https://fcm.googleapis.com/fcm/send/'+crypto.randomUUID(),toJSON:()=>({keys:{p256dh,auth}})}
+    }
+  })
+  await page.setViewportSize({width:390,height:844})
+  await page.goto(site+'/#day')
+  await page.reload()
+  const toggle = name=>page.getByRole('switch',{name})
+  const open = async()=>{
+    await click(page,'Ещё')
+    await page.getByRole('button',{name:/^Уведомления/}).click()
+  }
+  await open()
+  await expect(page.getByRole('switch',{checked:true})).toHaveCount(0)
+  await expect(button(page,'Включить уведомления')).toBeDisabled()
+  await toggle('Напоминать о действиях').click()
+  await expect(page.locator('.upcoming')).toContainText('12:45 · 2 действия')
+  await page.getByRole('combobox').click()
+  await page.getByRole('option',{name:'За 30 минут'}).click()
+  await expect(page.locator('.upcoming')).toContainText('12:30 · 2 действия')
+  for (const name of ['Недельный разбор','Замеры результатов','Тихие часы','Скрывать названия']) await toggle(name).click()
+  expect(await page.evaluate(()=>window.promptCount)).toBe(0)
+  await click(page,'Включить уведомления')
+  await expect(page.locator('.notification-panel')).toHaveCount(0)
+  expect(await page.evaluate(()=>window.promptCount)).toBe(1)
+  expect(await plan(page)).toMatchObject({
+    enabled:true,settings:{actions:true,minutes:30,weekly:'19:00',measurement:'18:00'},
+    device:{quietFrom:'23:00',quietTo:'07:00',showNames:false}
+  })
+  await page.goto('about:blank')
+  await page.goto(site+'/#notice=actions&day='+day+'&time=13%3A00')
+  await expect(button(page,'Прочитать главу')).toBeFocused()
+  await click(page,'Прочитать главу')
+  await toggle('Напоминать за 30 минут').click()
+  await click(page,'Сохранить')
+  await expect(page.locator('.item-form')).toHaveCount(0)
+  expect(JSON.parse((await plan(page)).plan).tasks[0].remind).toBe(false)
+  await open()
+  await expect(page.locator('.upcoming')).toContainText('12:30 · 1 действие')
+  await click(page,'Отключить на этом устройстве')
+  await expect(page.locator('.notification-panel')).toHaveCount(0)
+  expect((await plan(page)).enabled).toBe(false)
+})

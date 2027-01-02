@@ -217,7 +217,7 @@ for (const [width,initialAmount] of [[360,null],[820,10]]) {
       await expect(form.getByRole('alert')).toBeVisible()
       await click(page,'Пн')
       await expect(form.getByRole('alert')).toHaveCount(0)
-      if (!initialAmount) await page.getByRole('switch').click()
+      if (!initialAmount) await page.getByRole('switch',{name:'Записывать количество'}).click()
       await amount.fill('5')
       await form.getByLabel('Единица').fill('минут')
     })
@@ -255,7 +255,7 @@ test('мастер сохраняет положение полей при пе�
   await expect(form.locator('.time-control')).toBeVisible()
   await stationary(form,fields+', .weekdays',async()=>{
     await form.getByLabel('Действие 1').fill('Много строк\n'.repeat(10))
-    await page.getByRole('switch').click()
+    await page.getByRole('switch',{name:'Записывать количество'}).click()
     await form.getByLabel('План на день').fill('5')
     await form.getByLabel('Единица').fill('минут')
     await click(page,'Убрать время')

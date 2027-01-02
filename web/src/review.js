@@ -131,7 +131,7 @@ export function applyReview(plan, goalId, monday, today, draft, makeId) {
       throw new Error('No action scheduled for this week')
     const successor = {
       id:makeId(), goal:goalId, title:intention.title.trim(), time:intention.time, days:[...intention.days],
-      effort:intention.effort ? {...intention.effort} : null, start, done:[]
+      remind:intention.remind, effort:intention.effort ? {...intention.effort} : null, start, done:[]
     }
     if (plan.tasks.some(t=>t!==original && clash(t,successor))) throw new Error(duplicateMessage)
     if (mode!=='add') {

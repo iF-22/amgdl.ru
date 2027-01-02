@@ -18,7 +18,7 @@ defineEmits(['toggle','edit','goal','log'])
       <p v-else-if="!goals.size">Создайте цель и выберите первый шаг на каждый день.</p>
       <p v-else>Свободное время. На этот день больше ничего не запланировано.</p>
     </div>
-    <div v-for="t in list" :key="t.id" class="task" :class="{done:finished}">
+    <div v-for="t in list" :key="t.id" class="task" :class="{done:finished}" :data-reminder="t.remind!==false ? t.time : undefined">
       <ProgressRoot class="meter" v-if="effortOn(t,day)" :aria-label="t.title"
         :model-value="Math.min(100,effortOn(t,day).actual/effortOn(t,day).target*100)" :style="{'--fill': Math.min(100,effortOn(t,day).actual/effortOn(t,day).target*100)+'%'}">
         <Check v-if="finished" :size="15"/>

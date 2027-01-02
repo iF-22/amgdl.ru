@@ -10,6 +10,7 @@ import { actions, initialCheck, hasValue, effectiveStart, feedback, describeTask
 import { clash, duplicateMessage, matchesUnit } from './measurement'
 import { DialogTitle, RadioGroupRoot, RadioGroupItem } from 'reka-ui'
 import TimeField from './ui/TimeField.vue'
+import TaskReminder from './TaskReminder.vue'
 import ChoiceField from './ui/ChoiceField.vue'
 import DayPicker from './ui/DayPicker.vue'
 import EffortFields from './EffortFields.vue'
@@ -43,7 +44,7 @@ function choose(mode) {
   if (mode==='edit' || mode==='replace') {
     const {title,time,effort,days} = source.value
     d.intention = {
-      title:mode==='replace'?'':title, days:[...days], time,
+      title:mode==='replace'?'':title, days:[...days], time, remind:source.value.remind,
       effort:(mode==='edit' && effort) || (r.sum && matchesUnit(source.value,r.goal)) ? {...effort} : null
     }
   } else d.intention = newIntention()
@@ -71,7 +72,7 @@ function proceed() {
       issue.value=duplicateMessage
       return
     }
-    if (draft.value.mode==='edit' && intent.value.title===source.value.title && describeTask(intent.value)===describeTask(source.value)) {
+    if (draft.value.mode==='edit' && intent.value.title===source.value.title && describeTask(intent.value)===describeTask(source.value) && (intent.value.remind!==false)===(source.value.remind!==false)) {
       issue.value='Измените расписание или объём либо выберите «Оставить как есть».'
       return
     }
@@ -128,6 +129,7 @@ function proceed() {
         <EffortFields :model-value="intent.effort" @update:model-value="draft.intention.effort=$event"
           :disabled="keeping" :unit="linkedUnit?r.goal.unit:undefined" :required="r.sum && editing && matchesUnit(source,r.goal)"/>
         <TimeField :key="draft.sourceId+draft.mode" :model-value="intent.time" @update:model-value="draft.intention.time=$event" :disabled="keeping"/>
+        <TaskReminder :time="intent.time" :model-value="intent.remind" @update:model-value="draft.intention.remind=$event" :disabled="keeping"/>
         <DayPicker :model-value="intent.days" @update:model-value="draft.intention.days=$event" :disabled="keeping"/>
         <p v-if="keeping">Сохраним расписание без изменений.</p>
         <p v-else>Изменения действуют с {{formatDay(start)}}. Старые отметки сохранятся.</p>

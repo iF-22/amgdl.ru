@@ -83,8 +83,12 @@ api.MapPost("/poll",(HttpContext ctx,Pairing pairing,Ticket ticket)=>pairing.Pol
 api.MapGet("/account",(HttpContext ctx,Account account)=>account.Details(ctx));
 api.MapPost("/revoke",(HttpContext ctx,Account account,SessionId request)=>account.Revoke(ctx,request));
 api.MapPost("/logout", (Database db, HttpContext ctx) => db.Logout(ctx));
-api.MapGet("/plan", (long? since, string? owner, Database db, Reminders push, HttpContext ctx) => db.GetPlan(ctx,since,owner,push.PublicKey));
+api.MapGet("/plan", (long? since, string? owner, long? notifications, Database db, Reminders push, HttpContext ctx) =>
+    db.GetPlan(ctx,since,owner,notifications,push.PublicKey));
 api.MapPut("/plan", (PlanUpdate input, Database db, HttpContext ctx) => db.SavePlan(ctx,input));
 api.MapPut("/reminder", (Reminder input, Reminders push, HttpContext ctx) => push.Configure(ctx,input));
+api.MapPut("/reminder/zone", (ZoneUpdate input, Reminders push, HttpContext ctx) => push.UpdateZone(ctx,input));
+api.MapPost("/reminder/preview", (Reminder input, Reminders push, HttpContext ctx) => push.Preview(ctx,input));
+api.MapPost("/reminder/test", (Reminders push, HttpContext ctx) => push.Test(ctx)).RequireRateLimiting("auth");
 await app.RunAsync();
 return 0;

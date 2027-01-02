@@ -2,7 +2,7 @@
 import FormNotice from './ui/FormNotice.vue'
 import TextField from './ui/TextField.vue'
 import NumberField from './ui/NumberField.vue'
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, provide, nextTick } from 'vue'
 import { ConfigProvider, DialogTitle, ProgressRoot, ProgressIndicator, CollapsibleRoot, CollapsibleTrigger, CollapsibleContent, ToastProvider, ToastRoot, ToastDescription, ToastViewport } from 'reka-ui'
 import Modal from './ui/Modal.vue'
 import GoalName from './ui/GoalName.vue'
@@ -11,7 +11,7 @@ import DayPicker from './ui/DayPicker.vue'
 import ChoiceField from './ui/ChoiceField.vue'
 import DatePicker from './ui/DatePicker.vue'
 import TimeField from './ui/TimeField.vue'
-import { Bell, Check, Plus, ChevronLeft, ChevronRight, X, Pencil, Trash2, BookOpen, Repeat2, CloudOff, Smartphone, ChevronDown, Share, SquarePlus } from 'lucide-vue-next'
+import { Bell, Check, Plus, ChevronLeft, ChevronRight, X, Pencil, Trash2, BookOpen, Repeat2, CloudOff, ChevronDown } from 'lucide-vue-next'
 import { dateKey, parseDay, addDays, formatDay, weekdays, dayCompletion, occurs, icons, goalProgress, effortOn, isDone, recordEffort } from './plan'
 import MeasurementFields from './MeasurementFields.vue'
 import { automatic, resultAt, cadence, nextCheck, defaultCheck, clash, duplicateMessage, matchesUnit, contributes } from './measurement'
@@ -26,7 +26,8 @@ import WeeklyReview from './WeeklyReview.vue'
 import { weeklyGoal, applyReview, initialCheck, saveMeasurement, mondayOf } from './review'
 import GoalChecks from './GoalChecks.vue'
 import { usePlan } from './usePlan'
-import { canPush, setPush } from './api'
+import NotificationPanel from './NotificationPanel.vue'
+import TaskReminder from './TaskReminder.vue'
 
 const props = defineProps({ initialPage: String, entry:String })
 const stableGutter = CSS.supports('scrollbar-gutter: stable')
@@ -45,6 +46,7 @@ function notify(text) {
 }
 const newId = ()=>crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
 const {plan,account,change,refresh,pending,saving,offline,demo,enterDemo,exitDemo,unsent,conflict,resolve} = usePlan(dialog,notify,newId)
+provide('notificationAccount',computed(()=>demo.value ? null : account.value))
 const busy = ref(false)
 const locked = ref(false)
 // WebKit does not focus a button on pointer click. Give programmatic dialogs
@@ -107,7 +109,7 @@ function leaveGuide(section) {
 }
 rememberSection(page.value)
 window.addEventListener('hashchange', () => {
-  if (/^#(pair=|demo$|login$)/.test(location.hash)) {
+  if (/^#(pair=|notice=|demo$|login$)/.test(location.hash)) {
     location.reload()
     return
   }
@@ -129,7 +131,32 @@ function updateDay() {
 }
 setInterval(updateDay,30000)
 document.addEventListener('visibilitychange',updateDay)
-navigator.serviceWorker?.addEventListener('message',e=>{ if (e.data==='today') { exitDemo(); go('day') } })
+async function openNotice(entry) {
+  const params = new URLSearchParams(entry)
+  const kind = params.get('notice'), time = params.get('time'), date = params.get('day')
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(date) && dateKey(parseDay(date))===date ? date : today.value
+  exitDemo()
+  if (kind==='weekly' || kind==='measurement') {
+    monday.value=mondayOf(day)
+    go('results')
+    return
+  }
+  go('day',day)
+  await nextTick()
+  if (kind==='actions' && /^\d{2}:\d{2}$/.test(time)) {
+    const row = document.querySelector('.task[data-reminder="'+time+'"]')
+    row?.scrollIntoView({block:'center'})
+    row?.querySelector('.task-name')?.focus({preventScroll:true})
+  }
+}
+navigator.serviceWorker?.addEventListener('message',async event=>{
+  if (typeof event.data!=='string' || !event.data.startsWith('notice=')) return
+  const available = !dialog.value && !guiding.value && !pending.value && !saving.value && !unsent.value && !conflict.value
+  event.ports[0]?.postMessage(available)
+  if (!available) return
+  await refresh(true)
+  openNotice(event.data)
+})
 
 const title = computed(()=> {
   if (!isDay.value) return sections[page.value]
@@ -330,11 +357,8 @@ function review() {
 async function saveReview() {
   if (await change(p=>p.reviews[monday.value]=copy(draft.value))) close()
 }
-const reminder = ref('09:00')
-const localZone = ref('')
 const access = ref('')
 const ticket = props.entry.startsWith('pair=') ? props.entry.slice(5) : ''
-const secureContext = window.isSecureContext
 let afterLogin = ''
 function login(next='',initial='login') {
   if (saving.value) return
@@ -374,6 +398,7 @@ watch(pending,loading=>{
     show('access')
   } else if (props.entry==='demo' && !guiding.value) enterDemo()
   else if (props.entry==='login') login()
+  else if (props.entry.startsWith('notice=')) openNotice(props.entry)
 })
 watch([pending,guiding,account,offline],()=>{
   if (!pending.value && guiding.value && !account.value && !offline.value && !dialog.value)
@@ -381,28 +406,12 @@ watch([pending,guiding,account,offline],()=>{
 })
 function openBell() {
   exitDemo()
-  reminder.value = account.value?.reminder || '09:00'
-  try {
-    localZone.value = Intl.DateTimeFormat().resolvedOptions().timeZone
-  } catch {
-    localZone.value = ''
-  }
   show('push')
 }
-async function action(callback) {
-  busy.value = true
-  error.value = ''
-  try { await callback() }
-  catch(e) { error.value = e.status || e.constructor===Error ? e.message : 'Не удалось выполнить действие. Проверьте соединение и разрешения браузера.' }
-  finally { busy.value = false }
-}
-function push(enabled) {
-  action(async()=>{
-    await setPush(enabled,account.value,reminder.value,localZone.value)
-    await refresh(true)
-    show('')
-    notify(enabled ? 'Напоминание настроено на '+reminder.value : 'Напоминания отключены')
-  })
+async function pushSaved(message) {
+  show('')
+  await refresh(true)
+  notify(message)
 }
 </script>
 
@@ -461,7 +470,7 @@ function push(enabled) {
         <h3>{{unsent?'План ждёт отправки':'План сохранён'}}</h3>
         <p>Первое действие {{created.first===today?'сегодня':'— '+formatDay(created.first)}}. {{created.message}}</p>
       </div>
-      <button v-if="account && !account.reminder" class="subtle" aria-haspopup="dialog" @click="openBell"><Bell/>Настроить напоминание</button>
+      <button v-if="account && !account.enabled" class="subtle" aria-haspopup="dialog" @click="openBell"><Bell/>Настроить уведомления</button>
       <button class="icon" title="Скрыть" @click="created=null"><X/></button>
     </section>
     <div class="layout" v-if="page!=='goals'">
@@ -556,6 +565,7 @@ function push(enabled) {
             <DatePicker label="Дата начала" v-model="draft.start" :disabled="!!draft.until || !!draft.entries || !!draft.done.length"/>
             <TimeField v-model="draft.time"/>
           </div>
+          <TaskReminder :time="draft.time" v-model="draft.remind"/>
           <EffortFields v-model="draft.effort" :entries="draft.entries" :unit="sumUnit"/>
           <p v-if="automatic(taskGoal) && !sumUnit">В сумму входят только записи в единицах цели ({{taskGoal.unit}}).</p>
           <div class="field">
@@ -615,34 +625,8 @@ function push(enabled) {
     </form>
     <AccessPanel v-if="dialog==='access'" :initial="access" :ticket="ticket" :unsent="unsent"
       @lock="locked=$event" @signed-in="signedIn" @dismiss="close" @notifications="openBell"/>
-    <form v-if="dialog==='push'" @submit.prevent="push(true)">
-      <DialogTitle>Уведомления</DialogTitle>
-      <template v-if="canPush">
-        <p>Ежедневное напоминание о плане на этом устройстве.</p>
-        <TimeField label="Время напоминания" required v-model="reminder"/>
-        <p v-if="localZone">Часовой пояс — {{localZone}}</p>
-        <p v-else class="danger">Не удалось определить часовой пояс. Проверьте настройки даты и времени устройства и снова откройте «Уведомления».</p>
-        <button v-if="!account" class="primary" type="button" @click="login('push')">Войти и настроить</button>
-        <template v-else>
-          <button class="primary" :disabled="busy||!localZone||!reminder"><Bell/>{{account.reminder?'Сохранить время':'Включить уведомления'}}</button>
-          <button type="button" v-if="account.reminder" @click="push(false)" :disabled="busy">Отключить на этом устройстве</button>
-        </template>
-      </template>
-      <p v-else-if="!secureContext">Чтобы включить уведомления, откройте сайт через HTTPS.</p>
-      <p v-else>В этой вкладке уведомления недоступны.</p>
-      <CollapsibleRoot class="push-help">
-        <CollapsibleTrigger class="disclosure"><Smartphone :size="18" aria-hidden="true"/>Настройка на iPhone и iPad<ChevronDown :size="17" aria-hidden="true"/></CollapsibleTrigger>
-        <CollapsibleContent>
-          <ol role="list">
-            <li><Share aria-hidden="true"/><span>Откройте <b>amgdl.ru</b> в Safari и нажмите <b>«Поделиться»</b>. Кнопка может быть в меню страницы.</span></li>
-            <li><SquarePlus aria-hidden="true"/><span>Выберите <b>«На экран „Домой“»</b>. Если есть переключатель «Открыть как веб-приложение», включите его. Нажмите <b>«Добавить»</b>.</span></li>
-            <li><img src="/logo-192.png" alt=""><span>Запустите <b>Амигдалу</b> с экрана «Домой», перейдите к плану и войдите в аккаунт.</span></li>
-            <li><Bell aria-hidden="true"/><span>Откройте <b>«Ещё» → «Уведомления»</b> и выберите время. Нажмите <b>«Включить уведомления»</b>, затем «Разрешить».</span></li>
-          </ol>
-          <small>Для iOS и iPadOS 16.4 и новее.</small>
-        </CollapsibleContent>
-      </CollapsibleRoot>
-    </form>
+    <NotificationPanel v-if="dialog==='push'" :account="account" :unsent="unsent" v-model:busy="busy"
+      @login="login('push')" @saved="pushSaved" @notice="notify" @error="error=$event"/>
     <FormNotice v-model="error"/>
     <div v-if="toast" class="toast toast-local" role="status">{{toast}}</div>
   </Modal>

@@ -16,22 +16,28 @@ export async function api(path, body, method = body ? 'POST' : 'GET') {
 
 export const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
-export async function setPush(enabled, account, time, zone) {
-  if (!enabled) {
-    await api('reminder',{ endpoint:null },'PUT')
-    if (canPush) {
-      const reg = await navigator.serviceWorker.getRegistration()
+export function localZone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || '' }
+  catch { return '' }
+}
+
+export async function setPush(account, preferences) {
+  if (!preferences) {
+    await api('reminder',{ endpoint:null,owner:account.id },'PUT')
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration()
       const sub = await reg?.pushManager.getSubscription()
       await sub?.unsubscribe()
-    }
+    } catch { /* Delivery has already stopped on the server. */ }
     return
   }
-  if (await Notification.requestPermission() !== 'granted')
+  if (Notification.permission!=='granted' && await Notification.requestPermission() !== 'granted')
     throw new Error('Разрешите уведомления в настройках браузера.')
   await navigator.serviceWorker.register('/sw.js')
   const reg = await navigator.serviceWorker.ready
   const existing = await reg.pushManager.getSubscription()
-  if (!account.reminder && existing) await existing.unsubscribe()
+  if (!account.enabled && existing) await existing.unsubscribe()
   const sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:account.publicKey })
-  await api('reminder',{endpoint:sub.endpoint, time, zone},'PUT')
+  const {p256dh,auth} = sub.toJSON().keys
+  await api('reminder',{...preferences,endpoint:sub.endpoint,p256dh,auth,version:account.notificationsVersion},'PUT')
 }

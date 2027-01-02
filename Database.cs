@@ -30,10 +30,24 @@ sealed class Database
                 token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 id TEXT NOT NULL UNIQUE, device TEXT NOT NULL, created INTEGER NOT NULL DEFAULT (unixepoch()),
                 expires INTEGER NOT NULL, can_enroll_until INTEGER NOT NULL,
-                endpoint TEXT UNIQUE, reminder TEXT, zone TEXT, sent TEXT
+                endpoint TEXT UNIQUE, zone TEXT
             );
             CREATE INDEX IF NOT EXISTS sessions_owner ON sessions(user_id);
             CREATE INDEX IF NOT EXISTS expires_idx ON sessions(expires);
+            CREATE TABLE IF NOT EXISTS notification_settings (
+                user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                settings TEXT NOT NULL, version INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS notification_devices (
+                session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+                settings TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS notification_history (
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                tag TEXT NOT NULL, created INTEGER NOT NULL DEFAULT (unixepoch()),
+                PRIMARY KEY(session_id,tag)
+            );
+            CREATE INDEX IF NOT EXISTS notification_expiry ON notification_history(created);
             CREATE TABLE IF NOT EXISTS pairing (
                 ticket TEXT PRIMARY KEY, browser TEXT NOT NULL UNIQUE, code TEXT NOT NULL,
                 device TEXT NOT NULL, expires INTEGER NOT NULL,
@@ -43,6 +57,19 @@ sealed class Database
             CREATE INDEX IF NOT EXISTS pairing_expiry ON pairing(expires);
             """);
         schema.ExecuteNonQuery();
+        // Discard daily subscriptions without touching accounts, sessions or plans.
+        using var legacy = db.Query("SELECT 1 FROM pragma_table_info('sessions') WHERE name='reminder'");
+        if (legacy.ExecuteScalar()!=null)
+        {
+            using var tx = db.BeginTransaction();
+            using var clear = tx.Query("""
+                UPDATE sessions SET endpoint=NULL,zone=NULL,reminder=NULL,sent=NULL;
+                ALTER TABLE sessions DROP COLUMN reminder;
+                ALTER TABLE sessions DROP COLUMN sent;
+                """);
+            clear.ExecuteNonQuery();
+            tx.Commit();
+        }
     }
 
     public SqliteConnection Open()
@@ -94,21 +121,27 @@ sealed class Database
         ctx.Response.Cookies.Append(Cookie,secret,Options(ctx,duration));
     }
 
-    public IResult GetPlan(HttpContext context, long? since, string? owner, string publicKey)
+    public IResult GetPlan(HttpContext context, long? since, string? owner, long? notifications, string publicKey)
     {
         using var db = Open();
         using var query = db.Query("""
-            SELECT user_id,revision,plan,reminder,zone FROM sessions JOIN users ON user_id=users.id
+            SELECT s.user_id,revision,plan,zone,n.settings,coalesce(n.version,0),d.settings
+            FROM sessions s JOIN users ON s.user_id=users.id
+            LEFT JOIN notification_settings n ON n.user_id=s.user_id
+            LEFT JOIN notification_devices d ON d.session_id=s.id AND s.endpoint IS NOT NULL
             WHERE token=$token AND expires>unixepoch()
             """, ("$token", Token(context)));
         using var row = query.ExecuteReader();
         if (!row.Read()) return Results.Unauthorized();
-        if (row.GetString(0)==owner && row.GetInt64(1)==since) return Results.NoContent();
+        if (row.GetString(0)==owner && row.GetInt64(1)==since && row.GetInt64(5)==notifications) return Results.NoContent();
         return Results.Ok(new {
             id = row.GetString(0), revision = row.GetInt64(1),
             plan = row.IsDBNull(2) ? null : row.GetString(2),
-            reminder = row.IsDBNull(3) ? null : row.GetString(3),
-            zone = row.IsDBNull(4) ? null : row.GetString(4),
+            zone = row.IsDBNull(3) ? null : row.GetString(3),
+            settings = row.IsDBNull(4) ? new NotificationSettings() : JsonSerializer.Deserialize<NotificationSettings>(row.GetString(4)),
+            notificationsVersion = row.GetInt64(5),
+            enabled = !row.IsDBNull(6),
+            device = row.IsDBNull(6) ? new DeviceSettings() : JsonSerializer.Deserialize<DeviceSettings>(row.GetString(6)),
             publicKey
         });
     }

@@ -8,6 +8,7 @@ import { StepperRoot, StepperItem, StepperTrigger, ToggleGroupRoot, ToggleGroupI
 import Modal from './ui/Modal.vue'
 import DayPicker from './ui/DayPicker.vue'
 import TimeField from './ui/TimeField.vue'
+import TaskReminder from './TaskReminder.vue'
 import GoalName from './ui/GoalName.vue'
 import MeasurementFields from './MeasurementFields.vue'
 import { automatic, cadence, clash, duplicateMessage, matchesUnit, defaultCheck } from './measurement'
@@ -242,6 +243,7 @@ function next() {
             <TimeField v-model="task.time"/>
             <button type="button" @click="task.days=[...everyDay]">Каждый день</button>
           </div>
+          <TaskReminder :time="task.time" v-model="task.remind"/>
           <DayPicker v-model="task.days"/>
         </div>
         <button type="button" class="more-task" @click="state.intentions.push(newIntention())"><Plus :size="18"/>Ещё одно действие</button>

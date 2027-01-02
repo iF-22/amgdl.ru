@@ -7,6 +7,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
     <PackageReference Include="Fido2" Version="4.3.3" />
-    <Content Remove="web/**;data/**" />
+    <PackageReference Include="Lib.Net.Http.WebPush" Version="3.3.1" />
+    <Compile Remove="tests/**" />
+    <InternalsVisibleTo Include="Notifications" />
+    <Content Remove="web/**;data/**;tests/**" />
   </ItemGroup>
 </Project>

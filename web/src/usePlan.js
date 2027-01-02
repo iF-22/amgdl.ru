@@ -1,5 +1,5 @@
 import { computed, ref, onMounted } from 'vue'
-import { api } from './api'
+import { api, localZone } from './api'
 import { blank, dateKey } from './plan'
 import { demoPlan } from './guide'
 
@@ -96,9 +96,16 @@ export function usePlan(dialog, notify, makeId) {
     try {
       const current = account.value
       const result = await api(!force && current && !unsent.value
-        ? 'plan?since='+current.revision+'&owner='+current.id : 'plan')
+        ? 'plan?since='+current.revision+'&owner='+current.id+'&notifications='+(current.notificationsVersion??0) : 'plan')
       if (id !== generation) return
       offline.value = false
+      const device = result || current
+      if (device?.enabled) {
+        const zone = localZone()
+        if (zone && zone!==device.zone) {
+          api('reminder/zone',{zone},'PUT').then(()=>{device.zone=zone}).catch(()=>{})
+        }
+      }
       if (!result) return
       const {plan:stored, ...details} = result
       if (account.value?.id!==details.id) conflict.value=null

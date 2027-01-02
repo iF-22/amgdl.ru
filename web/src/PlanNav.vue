@@ -51,7 +51,7 @@ watch(() => props.page, () => { expanded.value = false })
             <BookOpen/>{{demo?'Выйти из демо':'Попробовать на примере'}}<ChevronRight/>
           </button>
           <button v-if="!demo" :disabled="pending" @click="choose('notifications')">
-            <Bell/>Уведомления<small v-if="account?.reminder">{{account.reminder}}</small><ChevronRight/>
+            <Bell/>Уведомления<small v-if="account?.enabled">Вкл.</small><ChevronRight/>
           </button>
         </template>
         <template v-else>

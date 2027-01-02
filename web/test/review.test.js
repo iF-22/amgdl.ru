@@ -93,3 +93,10 @@ test('keeping a plan does not create daily tasks, adding creates a single extra 
     assert.equal(plan.reviews[next].checks[goal.id].expected,6)
   }
 })
+
+test('weekly changes keep an action excluded from reminders',()=>{
+  const {plan,goal,draft}=fixture()
+  draft.intention.remind=false
+  applyReview(plan,goal.id,monday,next,draft,()=> 'quiet')
+  assert.equal(plan.tasks.find(t=>t.id==='quiet').remind,false)
+})
