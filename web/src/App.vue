@@ -488,7 +488,7 @@ async function pushSaved(message) {
         <GoalChecks :reports="reports" @check="checkGoal" @review="openReview"/>
       </section>
       <aside>
-        <WeekCalendar :week="week" :today="today" :selected="selected"
+        <WeekCalendar :week="week" :today="today" :selected="selected" :swipeable="isDay"
           :title="currentWeek?'Эта неделя':weekLabel"
           @shift="shiftWeek" @pick="pickCalendarDay"/>
         <DayList v-if="isDay" finished :list="finished" :goals="goalMap" :disabled="saving||pending"
