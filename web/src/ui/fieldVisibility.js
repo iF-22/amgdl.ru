@@ -54,11 +54,22 @@ export function useFieldVisibility(root) {
       const panel = field.closest('.item-fields')
       if (panel) reveal(field,panel)
       // In landscape even the header and actions may need to scroll.
-      reveal(field,field.closest('.modal'))
+      const modal = field.closest('.modal')
+      reveal(field,modal)
+      const notice = field.form?.querySelector('.form-guidance .form-notice')
+      if (notice && !modal) {
+        const label = field.closest('.field') ?? field
+        const overlap = notice.getBoundingClientRect().bottom + 8 - label.getBoundingClientRect().top
+        if (overlap>0) document.scrollingElement.scrollTop -= overlap
+      }
     })
+    const panel = element.querySelector('.item-fields')
+    const observer = new ResizeObserver(check)
+    if (panel) observer.observe(panel)
     element.addEventListener('focusin',check)
     view.addEventListener('resize',check)
     cleanup(()=>{
+      observer.disconnect()
       element.removeEventListener('focusin',check)
       view.removeEventListener('resize',check)
     })

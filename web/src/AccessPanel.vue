@@ -1,4 +1,6 @@
 <script setup>
+import ConfirmDialog from './ui/ConfirmDialog.vue'
+import PlanForm from './ui/PlanForm.vue'
 import FormNotice from './ui/FormNotice.vue'
 import TextField from './ui/TextField.vue'
 import { DialogTitle, CheckboxRoot, CheckboxIndicator } from 'reka-ui'
@@ -29,6 +31,20 @@ const pairing = ref(null)
 const matches = ref(false)
 const enroll = ref(false)
 const target = ref(null)
+const confirmation = ref('')
+const confirming = ref(false)
+
+function ask(event, action, key) {
+  event.currentTarget.focus({preventScroll:true})
+  error.value=''
+  target.value=key
+  confirmation.value=action
+  confirming.value=true
+}
+function cancel() {
+  error.value=''
+  confirming.value=false
+}
 const site = location.origin
 let timer, disposed=false, registered=false
 const date = value=>new Date(value*1000).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})
@@ -115,9 +131,11 @@ function addKey() {
 }
 function manage() {
   run(async()=>{
-    const result=await passkey(view.value,{keyId:target.value?.id})
-    if (view.value==='renew') showCode(result.code)
-    else if (view.value==='delete') returnHome()
+    const action = confirmation.value
+    const result=await passkey(action,{keyId:target.value?.id})
+    confirming.value=false
+    if (action==='renew') showCode(result.code)
+    else if (action==='delete') returnHome()
     else await loadAccount()
   })
 }
@@ -208,23 +226,23 @@ onUnmounted(()=>{
       <DialogTitle>Создайте ключ доступа</DialogTitle>
       <p>Подтверждайте вход лицом, отпечатком пальца или PIN-кодом устройства. Ваши цели будут доступны на всех устройствах.</p>
       <button class="primary" :disabled="busy" @click="enter('register')"><KeyRound/>Создать ключ доступа</button>
-      <button :disabled="busy" @click="open('login')">Уже есть аккаунт? Войти</button>
+      <button class="quiet" :disabled="busy" @click="open('login')">Уже есть аккаунт? Войти</button>
     </template>
     <template v-else-if="view==='login'">
       <DialogTitle>Войти в Амигдалу</DialogTitle>
       <button class="primary" :disabled="busy" @click="enter('login')"><Fingerprint/>Войти с ключом доступа</button>
       <button class="subtle" :disabled="busy" @click="qr"><QrCode/>Войти по QR-коду</button>
-      <button :disabled="busy" @click="open('recover')">Восстановить доступ</button>
-      <button class="muted" :disabled="busy" @click="open('register')">Создать аккаунт</button>
+      <button class="quiet" :disabled="busy" @click="open('recover')">Восстановить доступ</button>
+      <button class="text-action" :disabled="busy" @click="open('register')">Создать аккаунт</button>
     </template>
     <template v-else-if="view==='recover'">
       <DialogTitle>Восстановить доступ</DialogTitle>
       <p>Введите код и создайте новый ключ. Прежние ключи и код перестанут действовать, остальные сеансы завершатся. Цели сохранятся.</p>
-      <form @submit.prevent="enter('recover')" @input="error=''">
+      <PlanForm @submit="enter('recover')" @input="error=''">
         <TextField label="Код восстановления" v-model="input" required autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="60" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"/>
         <button class="primary" :disabled="busy || !input">Создать новый ключ</button>
-      </form>
-      <button :disabled="busy" @click="input='';open('login')">Назад</button>
+      </PlanForm>
+      <button class="quiet" :disabled="busy" @click="input='';open('login')">Назад</button>
     </template>
     <template v-else-if="view==='code'">
       <ShieldCheck class="badge"/>
@@ -244,13 +262,13 @@ onUnmounted(()=>{
       <QrcodeSvg class="qr" :value="site+'/#pair='+pairing.ticket" :size="220" :margin="4" level="M" role="img" aria-label="QR-код для входа"/>
       <span class="digits">{{pairing.code}}</span>
       <p>Сверьте цифры на обоих экранах и подтвердите вход на телефоне. Не пересылайте QR-код.</p>
-      <button @click="cancelQr">Отмена</button>
+      <button class="quiet" @click="cancelQr">Отмена</button>
     </template>
     <template v-else-if="view==='expired'">
       <DialogTitle>QR-код недействителен</DialogTitle>
       <p>Время вышло или запрос отклонён.</p>
       <button class="primary" :disabled="busy" @click="qr">Показать новый QR-код</button>
-      <button :disabled="busy" @click="open('login')">Назад</button>
+      <button class="quiet" :disabled="busy" @click="open('login')">Назад</button>
     </template>
     <template v-else-if="view==='approve'">
       <DialogTitle>Разрешить вход?</DialogTitle>
@@ -265,7 +283,7 @@ onUnmounted(()=>{
           <span><CheckboxIndicator as-child><Check/></CheckboxIndicator></span>Разрешить добавить ключ на этом компьютере в течение 5 минут
         </CheckboxRoot>
         <button class="primary" :disabled="busy||!matches" @click="approve"><Fingerprint/>Разрешить вход</button>
-        <button :disabled="busy" @click="deny">Отклонить</button>
+        <button class="quiet" :disabled="busy" @click="deny">Отклонить</button>
       </template>
     </template>
     <template v-else-if="view==='approved'">
@@ -277,7 +295,7 @@ onUnmounted(()=>{
       <DialogTitle>Добавить ключ на этом устройстве?</DialogTitle>
       <p>В следующий раз вы сможете войти без телефона. Добавляйте ключ только на личном устройстве.</p>
       <button class="primary" :disabled="busy" @click="addLinkedKey">Добавить ключ доступа</button>
-      <button :disabled="busy" @click="$emit('signedIn')">Позже</button>
+      <button class="quiet" :disabled="busy" @click="$emit('signedIn')">Позже</button>
     </template>
     <template v-else-if="view==='account'">
       <DialogTitle>Мой аккаунт</DialogTitle>
@@ -286,7 +304,8 @@ onUnmounted(()=>{
           <h3>Мои ключи доступа</h3>
           <div v-for="key in details.passkeys" :key="key.id" class="entry">
             <KeyRound/><div>{{key.device}}<small>Добавлен {{date(key.created)}}</small></div>
-            <button v-if="details.passkeys.length>1" :disabled="busy" class="icon" title="Удалить ключ" @click="target=key;open('remove')"><Trash2/></button>
+            <button v-if="details.passkeys.length>1" :disabled="busy" class="icon danger" title="Удалить ключ" aria-haspopup="dialog"
+              :aria-label="'Удалить ключ — '+key.device+', '+date(key.created)" @click="ask($event,'remove',key)"><Trash2/></button>
           </div>
           <button :disabled="busy" class="subtle" @click="addKey">Добавить ключ доступа</button>
         </section>
@@ -294,59 +313,56 @@ onUnmounted(()=>{
           <h3>Активные устройства</h3>
           <div v-for="session in details.sessions" :key="session.id" class="entry">
             <MonitorSmartphone/><div>{{session.device}}<small>{{session.current?'Это устройство · ':''}}{{date(session.created)}}</small></div>
-            <button v-if="!session.current" :disabled="busy" @click="revoke(session.id)">Завершить</button>
+            <button v-if="!session.current" class="text-action" :disabled="busy" @click="revoke(session.id)">Завершить</button>
           </div>
         </section>
-        <button :disabled="busy" @click="open('renew')">Создать новый код восстановления</button>
+        <button class="quiet" :disabled="busy" aria-haspopup="dialog" @click="ask($event,'renew')">Создать новый код восстановления</button>
         <button class="subtle" :disabled="busy" @click="$emit('notifications')"><Bell/>Уведомления</button>
-        <button :disabled="busy||unsent" @click="logout"><LogOut/>Выйти на этом устройстве</button>
-        <button class="danger" :disabled="busy||unsent" @click="open('delete')">Удалить аккаунт</button>
+        <button class="quiet" :disabled="busy||unsent" @click="logout"><LogOut/>Выйти на этом устройстве</button>
+        <button class="quiet danger" :disabled="busy||unsent" aria-haspopup="dialog" @click="ask($event,'delete')">Удалить аккаунт</button>
         <p v-if="unsent">Перед выходом дождитесь сохранения изменений.</p>
       </template>
-      <button v-else-if="!busy" @click="run(loadAccount)">Повторить</button>
+      <button v-else-if="!busy" class="subtle" @click="run(loadAccount)">Повторить</button>
     </template>
     <template v-else-if="view==='add'">
       <DialogTitle>Добавить ключ доступа</DialogTitle>
       <p>Выберите устройство или менеджер, в котором будет храниться новый ключ.</p>
       <button class="primary" :disabled="busy" @click="addKey">Создать ключ</button>
     </template>
-    <template v-else-if="messages[view]">
-      <DialogTitle>{{messages[view][0]}}</DialogTitle>
-      <strong v-if="view==='remove'">{{target.device}} · {{date(target.created)}}</strong>
-      <p>{{messages[view][1]}}</p>
-      <button class="primary" :disabled="busy" @click="manage">{{messages[view][2]}}</button>
-      <button :disabled="busy" @click="open('account')">Отмена</button>
-    </template>
+    <ConfirmDialog v-if="confirmation" :open="confirming" :busy="busy" v-model:error="error"
+      :title="messages[confirmation][0]" :action="messages[confirmation][2]" @update:open="cancel" @confirm="manage">
+      <strong v-if="target">{{target.device}} · {{date(target.created)}}</strong>
+      <p>{{messages[confirmation][1]}}</p>
+    </ConfirmDialog>
     <div v-if="busy" class="toast toast-local" role="status">Подождите…</div>
-    <FormNotice v-model="error"/>
+    <FormNotice v-if="!confirming" v-model="error"/>
   </div>
 </template>
 
 <style scoped>
-.access{display:grid;gap:17px;grid-template-columns:minmax(0,1fr)}
+.access{display:grid;gap:var(--gap-md);grid-template-columns:minmax(0,1fr)}
 .badge{width:44px;height:44px;padding:8px;color:var(--accent);border-radius:14px;background:var(--soft)}
-.access .muted,small{color:var(--muted)}
-small{font-size:13px}
+small{color:var(--muted)}
+small{font-size:var(--caption)}
 .entry,h3,.tools{display:flex;gap:10px;align-items:center}
-.entry{padding:12px 0;font-size:14px;border-top:1px solid var(--line)}
+.entry{padding:12px 0;font-size:var(--label);border-top:1px solid var(--line)}
 .entry div{flex:1}
 .entry small{display:block}
 .entry svg,button svg{width:18px;height:18px}
-.entry button{font-size:14px;color:var(--accent)}
 h3{margin-bottom:7px}
 section .subtle,.tools>*{flex:1;width:100%}
 .tools{flex-wrap:wrap}
-.secret,.digits{text-align:center;background:var(--soft);border-radius:12px;padding:13px 6px;font:700 clamp(14px,4vw,18px)/1.5 monospace;user-select:all;overflow-wrap:anywhere}
+.secret,.digits{text-align:center;background:var(--soft);border-radius:var(--radius);padding:13px 6px;font:700 clamp(14px,4vw,18px)/1.5 monospace;user-select:all;overflow-wrap:anywhere}
 .secret{text-wrap:balance}
 @media(max-width:390px){
   .tools{gap:7px}
-  .tools>*{padding:9px 5px;font-size:13px;gap:4px;white-space:nowrap}
+  .tools>*{padding:9px 5px;font-size:var(--caption);gap:var(--gap-xs);white-space:nowrap}
   .tools>button{flex:1.28}
 }
 .digits{font-size:26px;letter-spacing:.2em;padding:6px}
-.qr{max-width:100%;height:auto;justify-self:center;border-radius:12px;stroke:none}
-.access .check-line{display:flex;align-items:flex-start;justify-content:start;text-align:left;gap:10px;font-size:14px}
+.qr{max-width:100%;height:auto;justify-self:center;border-radius:var(--radius);stroke:none}
+.access .check-line{display:flex;align-items:flex-start;justify-content:start;text-align:left;gap:10px;font-size:var(--label)}
 .check-line span{display:grid;place-items:center;flex:none;width:21px;height:21px;border-radius:6px;border:1px solid var(--muted)}
-.check-line[aria-checked=true] span{background:var(--red);border-color:var(--red);color:white}
+.check-line[aria-checked=true] span{background:var(--tint);border-color:var(--accent);color:var(--accent)}
 
 </style>

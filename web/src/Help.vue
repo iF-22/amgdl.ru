@@ -37,8 +37,8 @@ const terms = [
       <p>Выберите замер раз в неделю, месяц, квартал или по событию. Например, если считаете прочитанные книги, после третьей книги внесите общий результат «3». Повторный ввод в ту же неделю обновляет её результат.</p>
       <p>Способ измерения, периодичность и дату первой проверки можно изменить в «Моих целях» через карандаш. У суммы действий учитываются записи в тех же единицах, что и цель.</p>
       <h2>Что отмечать сегодня</h2>
-      <p>У простого действия, например «Позвонить другу», поставьте галочку. У действия с количеством нажмите на число и введите итог за день. Даже если вы сделали только часть, она сохранится. Когда достигнете дневного плана, действие само перейдёт в «Сделано».</p>
-      <p>Синяя точка под числом отмечает сегодняшний день, а оранжевый фон выделяет выбранную дату. Стрелками календаря можно листать недели, сохраняя выбранную дату. Нажмите на число, чтобы открыть действия за этот день.</p>
+      <p>У простого действия, например «Позвонить другу», поставьте галочку. У действия с количеством нажмите на «За день» и введите итог за день. Даже если вы сделали только часть, она сохранится. Когда достигнете дневного плана, действие само перейдёт в «Сделано».</p>
+      <p>Синяя точка под числом отмечает сегодняшний день, а оранжевая рамка выделяет выбранную дату. Стрелками календаря можно листать недели, сохраняя выбранную дату. Нажмите на число, чтобы открыть действия за этот день.</p>
       <p>Зелёное кольцо показывает, сколько выполнено за день. У каждого действия равная доля кольца. Если вы прочитали 6 из 10 страниц, заполнится 60% доли чтения. Кольцо замкнётся, когда выполните все действия.</p>
       <h2>Как подвести итоги недели</h2>
       <p>Откройте <a href="/#results">«Итоги»</a> и выберите «Разобрать неделю». Если практика часто срывалась, попробуйте другое время или меньший объём. Если практиковались регулярно, а замер несколько раз подряд остаётся прежним, проверьте другой способ. Например, замените пересказ разговором с собеседником.</p>
@@ -68,18 +68,18 @@ const terms = [
 </template>
 <style scoped>
 a{color:inherit;text-decoration:none;font-weight:650}
-p a{color:var(--accent);overflow-wrap:anywhere}
-a.primary{color:white;display:inline-flex}
-.hero span{font-size:15px;font-weight:700}
+p a{color:var(--accent);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+a.primary{color:var(--on-action)}
+.hero span{font-size:var(--body);font-weight:700}
 h1{margin-bottom:0}
-article{max-width:850px;margin:36px auto 0;font-size:16px;line-height:1.75}
+article{max-width:850px;margin:36px auto 0;font-size:var(--input);line-height:1.75}
 h2{font-size:26px;margin:34px 0 12px}
 p{margin:0 0 14px}
 .modes{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin:18px 0}
-.panel{font-size:15px;line-height:1.6}
+.panel{font-size:var(--body);line-height:1.6}
 .panel svg{color:var(--accent)}
 .panel h3{margin:6px 0 12px}
-table,.glossary{border:1px solid var(--line);border-radius:18px;background:var(--paper);font-size:15px;line-height:1.5}
+table,.glossary{border:1px solid var(--line);border-radius:18px;background:var(--paper);font-size:var(--body);line-height:1.5}
 table{width:100%;border-spacing:0;overflow:hidden}
 th,td{padding:13px 16px;text-align:left;vertical-align:top;text-wrap:pretty}
 thead{background:var(--soft)}
@@ -91,12 +91,12 @@ td:last-child{width:29%}
 .glossary>div+div{border-top:1px solid var(--line)}
 dt{font-weight:750}
 dd{margin:3px 0 0;text-wrap:pretty}
-.sources{font-size:14px;color:var(--muted);margin-block:18px 25px;text-wrap:balance}
+.sources{font-size:var(--label);color:var(--muted);margin-block:18px 25px;text-wrap:balance}
 @media(max-width:735px){
   .modes{grid-template-columns:1fr}
   h1{font-size:34px}
   h2{font-size:22px;text-wrap:balance}
-  article{--inset:4vw;font-size:15px;margin-top:24px}
+  article{--inset:4vw;font-size:var(--body);margin-top:24px}
   article>h2,article>p,article>.primary{margin-inline:var(--inset)}
   table{display:none}
   .glossary{display:block}

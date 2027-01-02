@@ -1,22 +1,58 @@
 <script setup>
-import { X } from 'lucide-vue-next'
+import { ref, watch } from 'vue'
+import { CircleAlert, X } from 'lucide-vue-next'
 const message = defineModel({type:String})
+const notice = ref()
+const compact = ref(false)
+
+// A full editor always has a dedicated strip above the action bar. Other
+// dialogs use the space above them when available, otherwise an inline row.
+watch(notice, (el, _, cleanup)=>{
+  if (!el) return
+  const dialog = el.closest('.modal')
+  if (!dialog) return
+  const editor = el.parentElement.closest('.item-form,.weekly')
+  const view = window.visualViewport
+  const fit = ()=>{
+    if (editor) editor.style.setProperty('--notice-height',el.offsetHeight+'px')
+    else compact.value ||= dialog.getBoundingClientRect().top - (view?.offsetTop ?? 0) < el.offsetHeight + 24
+  }
+  fit()
+  const observer = new ResizeObserver(fit)
+  observer.observe(el)
+  observer.observe(dialog)
+  view?.addEventListener('resize', fit)
+  cleanup(()=>{
+    observer.disconnect()
+    view?.removeEventListener('resize', fit)
+    editor?.style.removeProperty('--notice-height')
+    compact.value = false
+  })
+}, {flush:'post'})
 </script>
 
 <template>
-  <div v-if="message" role="alert" class="form-notice">
-    {{message}}
+  <div v-if="message" ref="notice" role="alert" class="form-notice" :class="{'inline-notice':compact}">
+    <CircleAlert :size="20" aria-hidden="true"/>
+    <span>{{message}}</span>
     <button class="icon" type="button" aria-label="Скрыть сообщение" @click="message=''"><X/></button>
   </div>
 </template>
 
 <style scoped>
-/* Keep errors in the dialog's focus scope without inserting rows into the form. */
 .form-notice{
   position:fixed;inset:max(12px,env(safe-area-inset-top)) 12px auto;z-index:5;
-  margin:auto;max-width:440px;display:flex;align-items:center;justify-content:space-between;
-  padding:8px 8px 8px 16px;gap:8px;border-radius:14px;background:var(--ink);color:var(--paper);
-  box-shadow:0 6px 24px #121e322b;font-size:14px;font-weight:600;overflow-wrap:anywhere;
+  margin:auto;max-width:440px;display:flex;align-items:center;
+  padding:var(--gap-sm) var(--gap-sm) var(--gap-sm) var(--gap-lg);gap:var(--gap-sm);
+  border-radius:var(--radius-lg);background:var(--paper);color:var(--danger);border:1px solid currentColor;
+  box-shadow:var(--shadow-menu);font-size:var(--label);font-weight:650;overflow-wrap:anywhere;
 }
-.icon:hover{background:transparent;color:inherit}
+.form-notice.inline-notice,:is(.form-guidance,.item-form,.weekly)>.form-notice{
+  position:static;max-width:none;width:100%;margin:0;box-shadow:none;
+  padding:var(--gap-xs) var(--gap-sm);font-size:var(--caption);
+}
+:is(.item-form,.weekly)>.form-notice{
+  grid-area:2/1;align-self:end;border-radius:0;border-width:1px 0 0;padding-left:var(--pad);
+}
+.icon{margin-left:auto}
 </style>

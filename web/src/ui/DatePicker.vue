@@ -18,6 +18,7 @@ const outOfRange = computed(()=>!date.value || (props.min && date.value<props.mi
 function pick(day) {
   date.value = day.toString()
   open.value = false
+  document.getElementById(id)?.dispatchEvent(new Event('input',{bubbles:true}))
 }
 </script>
 
@@ -47,7 +48,7 @@ function pick(day) {
           <CalendarGridBody>
             <CalendarGridRow v-for="week in month.rows" :key="week[0].toString()">
               <CalendarCell v-for="day in week" :key="day.toString()" :date="day">
-                <CalendarCellTrigger class="cal-day" :day="day" :month="month.value"/>
+                <CalendarCellTrigger class="cal-day choice flat" :day="day" :month="month.value"/>
               </CalendarCell>
             </CalendarGridRow>
           </CalendarGridBody>
@@ -65,20 +66,19 @@ function pick(day) {
 @container(max-width:205px){
   .control .long-date{display:none}
   .short-date{display:inline}
-  .control{font-size:15px;gap:7px;padding-inline:9px}
+  .control{font-size:var(--body);gap:7px;padding-inline:9px}
 }
 @container(max-width:139px){.control svg{display:none}}
-.cal-head{display:flex;align-items:center;justify-content:space-between;font-size:16px;font-weight:700}
+.cal-head{display:flex;align-items:center;justify-content:space-between;font-size:var(--input);font-weight:700}
 .cal-head :not(button)::first-letter{text-transform:uppercase}
-table{width:100%;table-layout:fixed;border-spacing:0;text-align:center;font-size:15px;font-variant-numeric:tabular-nums}
-th{height:36px;font-size:14px;color:var(--muted);font-weight:600}
+table{width:100%;table-layout:fixed;border-spacing:0;text-align:center;font-size:var(--body);font-variant-numeric:tabular-nums}
+th{height:36px;font-size:var(--label);color:var(--muted);font-weight:600}
 td{padding:1px}
-.cal-day{display:grid;place-items:center;height:46px;border-radius:12px;cursor:pointer}
+.cal-day{display:grid;place-items:center;height:var(--control-height);border-radius:var(--radius);cursor:pointer}
 .cal-day[data-outside-view],.cal-day[data-disabled]{color:var(--muted);opacity:.5}
 .cal-day[data-disabled]{cursor:default}
 .cal-day:not([data-disabled],[data-selected]):hover{background:var(--soft)}
-.cal-day[data-today]{box-shadow:inset 0 0 0 1px var(--accent)}
-.cal-day[data-selected]{background:var(--red);color:white}
+.cal-day[data-today]{position:relative;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--today);text-decoration-thickness:2px}
 .cal-day:focus-visible{outline:2px solid var(--ink)}
 /* A touch picker can open before the previous field's keyboard has closed. */
 @media not (any-pointer:coarse){

@@ -1,7 +1,9 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
-import { DialogTitle, SwitchRoot, SwitchThumb, CollapsibleRoot, CollapsibleTrigger, CollapsibleContent } from 'reka-ui'
+import PlanForm from './ui/PlanForm.vue'
+import { computed, reactive, ref, watch, useId } from 'vue'
+import { DialogTitle, CollapsibleRoot, CollapsibleTrigger, CollapsibleContent } from 'reka-ui'
 import { Bell, ChevronDown, Smartphone, Share, SquarePlus, Send } from 'lucide-vue-next'
+import SwitchField from './ui/SwitchField.vue'
 import ChoiceField from './ui/ChoiceField.vue'
 import TimeField from './ui/TimeField.vue'
 import { api, canPush, localZone, setPush } from './api'
@@ -9,7 +11,7 @@ import { intervals } from './notifications'
 import { dateKey, addDays, formatDay } from './plan'
 
 const props = defineProps({account:Object, unsent:Boolean})
-const emit = defineEmits(['login','saved','notice','error'])
+const emit = defineEmits(['login','saved','notice'])
 const busy = defineModel('busy',{type:Boolean})
 const secure = window.isSecureContext
 const zone = localZone()
@@ -23,10 +25,14 @@ const draft = reactive({
   hideNames:device?.showNames===false
 })
 const any = computed(()=>draft.actions || draft.weekly || draft.measurement)
+const error = ref('')
+const quietId = useId()
+const equalTimes = computed(()=>draft.quiet && !!draft.from && draft.from===draft.to)
+const quietIssue = 'Укажите разное время начала и окончания тихих часов.'
 const issue = computed(()=>{
   if (!zone) return 'Не удалось определить часовой пояс. Проверьте настройки даты и времени устройства.'
   if (!any.value) return 'Выберите хотя бы один тип уведомлений.'
-  if (draft.quiet && draft.from===draft.to) return 'Укажите разное время начала и окончания тихих часов.'
+  if (equalTimes.value) return quietIssue
   if ((draft.quiet && (!draft.from || !draft.to)) || (draft.weekly && !draft.sunday) || (draft.measurement && !draft.check))
     return 'Укажите часы и минуты.'
   return ''
@@ -63,7 +69,7 @@ watch([preferences,issue],([options,problem],_,cleanup)=>{
 async function submit(mode) {
   if (busy.value || (mode==='save' && issue.value)) return
   busy.value = true
-  emit('error','')
+  error.value=''
   try {
     if (mode==='test') {
       await api('reminder/test',{})
@@ -73,52 +79,53 @@ async function submit(mode) {
       emit('saved',mode==='save' ? 'Настройки уведомлений сохранены' : 'Уведомления на этом устройстве отключены')
     }
   } catch(e) {
-    emit('error',e.status || e.constructor===Error ? e.message : 'Проверьте соединение и разрешение браузера на уведомления.')
+    error.value=e.status || e.constructor===Error ? e.message : 'Проверьте соединение и разрешение браузера на уведомления.'
   } finally { busy.value=false }
 }
 </script>
 
 <template>
-  <form class="notification-panel" @submit.prevent="submit('save')">
+  <PlanForm v-model:error="error" class="notification-panel" @submit="submit('save')">
     <DialogTitle>Уведомления</DialogTitle>
     <template v-if="canPush && account">
       <section>
         <h3>Для всего аккаунта</h3>
-        <SwitchRoot class="switch-row" v-model="draft.actions" :disabled="busy">
-          Напоминать о действиях<span class="switch"><SwitchThumb/></span>
-        </SwitchRoot>
+        <SwitchField v-model="draft.actions" :disabled="busy">
+          Напоминать о действиях
+        </SwitchField>
         <template v-if="draft.actions">
           <ChoiceField label="Когда напоминать" :options="intervals" v-model="draft.minutes" :disabled="busy"/>
           <p>Действия на одно время объединим в одно уведомление. О действиях без времени напоминать не будем.</p>
         </template>
-        <SwitchRoot class="switch-row" v-model="draft.weekly" :disabled="busy">
-          Недельный разбор<span class="switch"><SwitchThumb/></span>
-        </SwitchRoot>
+        <SwitchField v-model="draft.weekly" :disabled="busy">
+          Недельный разбор
+        </SwitchField>
         <TimeField v-if="draft.weekly" label="По воскресеньям, если остались цели для разбора" required v-model="draft.sunday" :disabled="busy"/>
-        <SwitchRoot class="switch-row" v-model="draft.measurement" :disabled="busy">
-          Замеры результатов<span class="switch"><SwitchThumb/></span>
-        </SwitchRoot>
+        <SwitchField v-model="draft.measurement" :disabled="busy">
+          Замеры результатов
+        </SwitchField>
         <TimeField v-if="draft.measurement" label="В день замера, если результат ещё не записан" required v-model="draft.check" :disabled="busy"/>
       </section>
       <section>
         <h3>На этом устройстве · {{account.enabled?'включены':'выключены'}}</h3>
         <p v-if="zone">Часовой пояс — {{zone}}</p>
-        <SwitchRoot class="switch-row" v-model="draft.quiet" :disabled="busy">
-          Тихие часы<span class="switch"><SwitchThumb/></span>
-        </SwitchRoot>
+        <SwitchField v-model="draft.quiet" :disabled="busy">
+          Тихие часы
+        </SwitchField>
         <template v-if="draft.quiet">
-          <div class="quiet">
-            <TimeField label="С" required v-model="draft.from" :disabled="busy"/>
-            <TimeField label="До" required v-model="draft.to" :disabled="busy"/>
+          <div class="quiet-times">
+            <TimeField label="С" required :error-id="equalTimes ? quietId : undefined" v-model="draft.from" :disabled="busy"/>
+            <TimeField label="До" required :error-id="equalTimes ? quietId : undefined" v-model="draft.to" :disabled="busy"/>
           </div>
-          <p>Пропущенные уведомления не придут позже.</p>
+          <p v-if="equalTimes" :id="quietId" class="danger" role="alert">{{quietIssue}}</p>
+          <p v-else>Пропущенные уведомления не придут позже.</p>
         </template>
-        <SwitchRoot class="switch-row" v-model="draft.hideNames" :disabled="busy">
-          Скрывать названия действий и целей<span class="switch"><SwitchThumb/></span>
-        </SwitchRoot>
+        <SwitchField v-model="draft.hideNames" :disabled="busy">
+          Скрывать названия действий и целей
+        </SwitchField>
       </section>
-      <p v-if="issue" :class="{danger:any || !zone}" role="status">{{issue}}</p>
-      <div v-else class="upcoming" role="status">
+      <p v-if="issue && issue!==quietIssue" :class="{danger:any || !zone}" role="status">{{issue}}</p>
+      <div v-else-if="!issue" class="upcoming" role="status">
         <Bell :size="19"/><div><b>Ближайшее напоминание</b><p>{{upcoming}}</p>
         <p v-if="unsent">Учтены только изменения, сохранённые на сервере.</p></div>
       </div>
@@ -131,7 +138,7 @@ async function submit(mode) {
     </template>
     <p v-else-if="!secure">Чтобы включить уведомления, откройте сайт через HTTPS.</p>
     <p v-else>В этой вкладке уведомления недоступны.</p>
-    <button v-if="account?.enabled" class="disable" type="button" :disabled="busy" @click="submit('disable')">Отключить на этом устройстве</button>
+    <button v-if="account?.enabled" class="quiet danger" type="button" :disabled="busy" @click="submit('disable')">Отключить на этом устройстве</button>
     <CollapsibleRoot class="push-help">
       <CollapsibleTrigger class="disclosure"><Smartphone :size="18" aria-hidden="true"/>Настройка на iPhone и iPad<ChevronDown :size="17" aria-hidden="true"/></CollapsibleTrigger>
       <CollapsibleContent>
@@ -144,16 +151,14 @@ async function submit(mode) {
         <small>Для iOS и iPadOS 16.4 и новее.</small>
       </CollapsibleContent>
     </CollapsibleRoot>
-  </form>
+  </PlanForm>
 </template>
 <style scoped>
-.modal .notification-panel{gap:12px}
+.modal .notification-panel{gap:var(--gap-md)}
 section{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
 section+section{padding-top:16px;border-top:1px solid var(--line)}
-h3{margin:0;font-size:15px}
-.switch-row,.disable{min-height:44px}
-.disable{color:var(--accent)}
-.quiet{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:10px}
-.upcoming{display:flex;align-items:center;gap:12px;padding:13px;border-radius:14px;background:var(--soft)}
+h3{margin:0;font-size:var(--body)}
+.quiet-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:10px}
+.upcoming{display:flex;align-items:center;gap:var(--gap-md);padding:13px;border-radius:14px;background:var(--soft)}
 .upcoming svg{color:var(--accent)}
 </style>

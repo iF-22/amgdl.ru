@@ -1,0 +1,80 @@
+/* Semantic roles shared by the planner, help and component gallery. */
+:root {
+  --bg:#f7f7f4;
+  --paper:#fff;
+  --ink:#212c38;
+  --muted:#596674;
+  --line:#e2e3df;
+  --outline:#c6ccc9;
+  --soft:#f3f4f2;
+  --track:#eaeae7;
+  --action:#c84127;
+  --action-hover:#af351f;
+  --on-action:#fff;
+  --accent:#b73820;
+  --tint:#fff0e9;
+  --danger:#ac2440;
+  --destructive:#ad243d;
+  --destructive-hover:#941b32;
+  --progress:#187655;
+  --today:#2468b7;
+  --mist:#fff1dc;
+  --art:url(/fuji.webp);
+  color-scheme:light;
+
+  --font:'Manrope Variable',Arial,sans-serif;
+  --caption:13px;
+  --label:14px;
+  --body:15px;
+  --input:16px;
+  --subtitle:18px;
+  --title:22px;
+  --gap-xs:4px;
+  --gap-sm:8px;
+  --gap-md:12px;
+  --gap-lg:16px;
+  --gap-xl:20px;
+  --gap-2xl:24px;
+  --space:var(--gap-xl);
+  --radius-sm:8px;
+  --radius:12px;
+  --radius-lg:16px;
+  --radius-panel:24px;
+  --control-height:46px;
+  --icon-size:40px;
+  --focus:2px solid var(--accent);
+  --overlay:#0d16265c;
+  --shadow-menu:0 6px 26px #11182726;
+  --shadow-modal:0 18px 70px #11182730,0 0 0 1px #11182709;
+}
+:root[data-theme=dark] {
+  --bg:#101721;
+  --paper:#192330;
+  --ink:#f2f4f7;
+  --muted:#aab6c5;
+  --line:#364353;
+  --outline:#526276;
+  --soft:#233041;
+  --track:#303d4d;
+  --accent:#ff9179;
+  --tint:#423032;
+  --danger:#ff99a8;
+  --progress:#58d899;
+  --today:#8abfff;
+  --art:url(/night.webp);
+  --mist:#02142b;
+  color-scheme:dark;
+}
+@media(max-width:735px) {
+  :root{--space:var(--gap-lg);--radius-panel:20px;--title:19px}
+}
+
+/* Goal categories */
+.color0,.color4{--color:#2b795e}
+.color1,.color5{--color:#3a6eaa}
+.color2,.color6{--color:#8956a4}
+.color3,.color7{--color:#916116}
+[data-theme=dark] :is(.color0,.color4){--color:#73c9ac}
+[data-theme=dark] :is(.color1,.color5){--color:#85b5f6}
+[data-theme=dark] :is(.color2,.color6){--color:#c6a0e8}
+[data-theme=dark] :is(.color3,.color7){--color:#f3c171}

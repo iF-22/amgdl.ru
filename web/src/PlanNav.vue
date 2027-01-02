@@ -1,5 +1,5 @@
 <script setup>
-import { SwitchRoot, SwitchThumb } from 'reka-ui'
+import SwitchField from './ui/SwitchField.vue'
 import Modal from './ui/Modal.vue'
 import { ref, watch, nextTick } from 'vue'
 import { Sun, Target, ChartNoAxesColumn, Ellipsis, BookOpen, UserRound, Bell, Moon, CircleHelp, ChevronRight, Plus, ArrowUp } from 'lucide-vue-next'
@@ -59,9 +59,9 @@ watch(() => props.page, () => { expanded.value = false })
           <a href="/#login" @click="expanded=false"><UserRound/>Войти<ChevronRight/></a>
           <a href="/#demo" @click="expanded=false"><BookOpen/>Попробовать на примере<ChevronRight/></a>
         </template>
-        <SwitchRoot :model-value="dark" @update:model-value="toggleTheme">
-          <Moon/>Тёмная тема<span class="switch"><SwitchThumb/></span>
-        </SwitchRoot>
+        <SwitchField :model-value="dark" @update:model-value="toggleTheme">
+          <Moon/>Тёмная тема
+        </SwitchField>
         <a v-if="page!=='help'" href="/help/" :target="page==='start' ? '_blank' : undefined" rel="noopener" @click="expanded=false">
           <CircleHelp/>О методике<ChevronRight/>
         </a>
@@ -75,13 +75,13 @@ watch(() => props.page, () => { expanded.value = false })
 nav {
   position:fixed; inset:auto 0 var(--nav-bottom); margin:auto; z-index:3;
   width:min(516px,calc(100% - 2 * var(--gutter,16px))); height:var(--nav-height);
-  display:grid; grid-template-columns:1.2fr 1.2fr 1fr .9fr; gap:4px; padding:6px;
-  border-radius:24px;
+  display:grid; grid-template-columns:1.2fr 1.2fr 1fr .9fr; gap:var(--gap-xs); padding:6px;
+  border-radius:var(--radius-panel);
   background:var(--paper); border:1px solid var(--line);
   box-shadow:0 6px 24px #121e3217,0 2px 6px #121e3208;
 }
 .tab {
-  width:100%; gap:9px; font-size:14px; font-weight:700; border-radius:18px;
+  width:100%; gap:9px; font-size:var(--label); font-weight:700; border-radius:18px;
   color:color-mix(in srgb,var(--ink) 35%,var(--muted));
 }
 .tab svg {width:21px;height:21px}
@@ -89,14 +89,14 @@ nav {
   .tab:hover,.extras :is(button,a):hover {background:var(--soft);color:var(--ink)}
 }
 nav:not(.expanded) .tab[aria-current],.tab[aria-expanded=true] {
-  background:color-mix(in srgb,var(--accent) 10%,var(--paper));
-  color:color-mix(in srgb,var(--accent) 85%,var(--ink));
+  background:var(--tint);
+  color:var(--accent);
 }
-nav:not(.expanded) .tab[aria-current] svg,.tab[aria-expanded=true] svg {stroke-width:2.2}
-.extras {display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+nav:not(.expanded) .tab[aria-current] svg,.tab[aria-expanded=true] svg {stroke-width:2.5}
+.extras {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap-xs)}
 .extras :is(button,a) {
   display:flex;align-items:center;font-weight:650;width:100%;min-height:50px; border-radius:14px; padding:12px;
-  color:var(--ink); font-size:15px; gap:13px; text-align:left; justify-content:flex-start;
+  color:var(--ink); font-size:var(--body); gap:13px; text-align:left; justify-content:flex-start;
 }
 .extras svg {width:20px;height:20px}
 .extras svg:last-child {width:17px;color:var(--muted);margin-left:auto}
@@ -105,7 +105,7 @@ nav:not(.expanded) .tab[aria-current] svg,.tab[aria-expanded=true] svg {stroke-w
 .extras button>small+svg {margin-left:0}
 @media (max-width:735px) {
   nav {grid-template-columns:repeat(4,1fr);gap:2px;padding:5px;border-radius:23px}
-  .tab {flex-direction:column;gap:3px;font-size:13px}
+  .tab {flex-direction:column;gap:3px;font-size:var(--caption)}
   .tab svg {width:21px;height:21px}
 }
 @media(max-width:360px){.tab{font-size:12px}}

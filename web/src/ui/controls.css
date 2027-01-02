@@ -1,0 +1,50 @@
+/* Native controls and Reka triggers share the same button variants. */
+button{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+button,:where(nav a,a.primary,a.subtle,a.quiet) {
+  border:0;background:none;cursor:pointer;display:inline-flex;align-items:center;
+  justify-content:center;gap:var(--gap-sm);padding:0;font-weight:650;
+}
+@media(prefers-reduced-motion:no-preference) {
+  button,a{transition:background-color .16s,color .16s,opacity .16s}
+  .track>*{transition:width .25s}
+}
+:where(button:enabled,a):hover{color:var(--accent)}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,a:focus-visible{outline:var(--focus);outline-offset:3px}
+svg{flex:none;stroke-width:1.85}
+.primary,.subtle,.quiet,.destructive {
+  min-height:var(--control-height);padding:10px var(--gap-lg);font-size:var(--body);
+  font-weight:700;line-height:1.35;border-radius:var(--radius);gap:var(--gap-sm);
+}
+:is(.primary,.subtle,.quiet,.destructive) svg{width:18px;height:18px;stroke-width:2.1}
+.primary,.destructive{color:var(--on-action);background:var(--action)}
+.primary:enabled:hover,a.primary:hover{background:var(--action-hover);color:var(--on-action)}
+.subtle{background:var(--soft);color:var(--ink)}
+.subtle:enabled:hover,a.subtle:hover{background:var(--line);color:var(--ink)}
+.quiet{padding-inline:var(--gap-md)}
+.icon{height:var(--icon-size);width:var(--icon-size);border-radius:50%;flex:none}
+.icon svg{width:20px;height:20px}
+.quiet:enabled:hover,.icon:enabled:hover{background:var(--soft);color:var(--ink)}
+.destructive{background:var(--destructive)}
+.destructive:enabled:hover{background:var(--destructive-hover);color:var(--on-action)}
+.text-action{color:var(--accent);font-size:var(--label);min-height:32px}
+.text-action:enabled:hover{text-decoration:underline;text-underline-offset:3px}
+.danger,.danger:enabled:hover,.modal p.danger{color:var(--danger)}
+.compact-action{min-height:38px;padding:8px 12px;font-size:var(--label);gap:var(--gap-xs)}
+
+/* Selected controls keep their size. The inset stroke is also a shape cue. */
+.choice {
+  border-radius:var(--radius);color:var(--ink);background:var(--paper);
+  box-shadow:inset 0 0 0 1px var(--outline);
+}
+.choice.flat{background:transparent;box-shadow:none}
+.choice:where(:enabled):hover{background:var(--soft);color:var(--ink)}
+.choice:is([aria-checked=true],[aria-pressed=true],[aria-selected=true],[data-selected]) {
+  background:var(--tint);color:var(--accent);font-weight:750;
+  box-shadow:inset 0 0 0 2px currentColor;
+}
+@media(forced-colors:active) {
+  .choice{border:1px solid ButtonText}
+  .choice:is([aria-checked=true],[aria-pressed=true],[aria-selected=true],[data-selected]){border:2px solid Highlight}
+}

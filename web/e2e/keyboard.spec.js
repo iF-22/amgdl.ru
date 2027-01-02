@@ -106,7 +106,7 @@ test('после фокуса и вложенного календаря спи�
 
 test('короткое окно и заметки следуют за клавиатурой без смещения полей внутри',async({page})=>{
   await page.goto(site+'/#demo')
-  await tap(page,'0 из 10 страниц')
+  await tap(page,'За день · 0 из 10 страниц')
   const box = page.locator('.modal')
   await docked(box,'h2, [role=spinbutton], .primary',async()=>{
     const number = box.getByRole('spinbutton')
@@ -159,22 +159,21 @@ test('календарь и списки времени остаются у ни
   await expect(page.locator('[data-reka-time-field-segment=hour]')).toHaveText('09')
 })
 
-test('список частот не перескакивает на другую сторону поля при закрытии клавиатуры',async({page})=>{
+test('список целей не перескакивает на другую сторону поля при закрытии клавиатуры',async({page})=>{
   await page.goto(site+'/#demo')
-  await page.locator('.tag').first().tap()
-  await page.getByRole('radio',{name:'Отдельный замер'}).tap()
-  await page.getByLabel('Единица',{exact:true}).tap()
+  await tap(page,'Добавить')
+  await page.getByLabel('Что я сделаю?').tap()
   await keyboard(page,380)
-  const frequency = page.getByRole('combobox',{name:'Частота проверок'})
-  await frequency.tap()
-  const choices = page.getByRole('listbox',{name:'Частота проверок'})
+  const goal = page.getByRole('combobox',{name:'Для какой цели?'})
+  await goal.tap()
+  const choices = page.getByRole('listbox',{name:'Для какой цели?'})
   await expect(choices).toBeInViewport({ratio:1})
   await docked(choices,'[role=option]',async()=>{
     for (const height of [420,550,690,844]) await keyboard(page,height)
   })
-  await choices.getByRole('option',{name:'Раз в месяц'}).tap()
-  await expect(frequency).toContainText('Раз в месяц')
-  await expect(frequency).toBeFocused()
+  await choices.getByRole('option',{name:'Прочитать книгу'}).tap()
+  await expect(goal).toContainText('Прочитать книгу')
+  await expect(goal).toBeFocused()
 })
 
 test('на маленьком экране прокручиваются только перекрытые поля, в том числе время',async({page})=>{

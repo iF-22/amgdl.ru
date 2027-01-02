@@ -8,7 +8,6 @@ if (new URL(site).hostname!=='localhost') throw new Error('Use an isolated local
 const button = (page,name)=>page.getByRole('button',{name,exact:typeof name==='string'})
 const click = (page,name)=>button(page,name).click()
 const radio = (page,name)=>page.getByRole('radio',{name}).click()
-const option = (page,name)=>page.getByRole('option',{name,exact:true}).click()
 const fields = 'input:not([type=hidden],[aria-hidden=true]), textarea, .control, .item-actions, .primary'
 
 async function changeDate(page, trigger) {
@@ -77,13 +76,14 @@ for (const [width,height] of [[320,568],[390,844],[1280,950]]) {
       })
       await changeDate(page,button(page,/Срок цели/))
       await radio(page,'Отдельный замер')
-      const frequency = page.getByRole('combobox',{name:'Частота проверок'})
+      const frequency = page.getByRole('radiogroup',{name:'Частота проверок'})
       await frequency.scrollIntoViewIfNeeded()
-      await stationary(editor,'.amounts input,.item-actions,[role=combobox]',async()=>{
+      await stationary(editor,'.amounts input,.item-actions,[role=radio]',async()=>{
         for (const name of ['По событию','Раз в месяц']) {
-          await frequency.click()
-          await option(page,name)
-          await expect(frequency).toBeFocused()
+          const choice = frequency.getByRole('radio',{name})
+          await choice.click()
+          await expect(choice).toBeChecked()
+          await expect(choice).toBeFocused()
         }
       })
       await expect(editor.getByText('Первая проверка',{exact:true})).toBeVisible()
@@ -135,7 +135,7 @@ for (const [width,height] of [[320,568],[390,844],[1280,950]]) {
 
     test('счётчик за день и переход между днями с разным числом дел',async({page})=>{
       await page.goto(site+'/#demo')
-      await click(page,'0 из 10 страниц')
+      await click(page,'За день · 0 из 10 страниц')
       const amount = page.getByRole('spinbutton')
       await stationary(page.locator('body'),'.modal, .modal input, .modal .primary',async()=>{
         await amount.fill('10')
@@ -144,7 +144,7 @@ for (const [width,height] of [[320,568],[390,844],[1280,950]]) {
         await expect(amount).toHaveValue('4,5')
       })
       await click(page,'Сохранить')
-      await expect(button(page,'4.5 из 10 страниц')).toBeVisible()
+      await expect(button(page,'За день · 4,5 из 10 страниц')).toBeVisible()
       await page.evaluate(()=>window.scrollTo(0,0))
       await stationary(page.locator('body'),'.date button,h1,.day-status,.calendar,.arrows button',async()=>{
         await click(page,'Назад')
@@ -206,12 +206,15 @@ for (const [width,initialAmount] of [[360,null],[820,10]]) {
       await form.getByRole('textbox').fill('Заметка\n'.repeat(45))
     })
     await click(page,'Далее')
+    await expect(form.locator('.evidence')).toContainText('Расписание останется без изменений')
+    await expect(form.locator('.task-fields')).toHaveCount(0)
+    const amount=form.getByLabel('План на день')
+    await radio(page,'Добавить действие')
+    await expect(amount).toHaveValue('')
+    await radio(page,'Заменить действие')
+    await expect(form.getByLabel('Новое действие')).toHaveValue('')
+    await radio(page,'Изменить нагрузку или время')
     await stationary(form,'.options button,.time-control,.weekdays,.actions',async()=>{
-      const amount=form.getByLabel('План на день')
-      await radio(page,'Добавить действие')
-      await expect(amount).toHaveValue('')
-      await radio(page,'Заменить действие')
-      await radio(page,'Изменить нагрузку или время')
       await expect(amount).toHaveValue(String(initialAmount ?? ''))
       await click(page,'Далее')
       await expect(form.getByRole('alert')).toBeVisible()

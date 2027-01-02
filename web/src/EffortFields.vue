@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { SwitchRoot, SwitchThumb } from 'reka-ui'
+import SwitchField from './ui/SwitchField.vue'
 import TextField from './ui/TextField.vue'
 import NumberField from './ui/NumberField.vue'
 
@@ -13,10 +13,9 @@ function changeMode(enabled) {
 </script>
 <template>
   <div class="effort-fields">
-    <SwitchRoot class="switch-row" :model-value="!!effort" :disabled="disabled || required || recorded" @update:model-value="changeMode">
+    <SwitchField :model-value="!!effort" :disabled="disabled || required || recorded" @update:model-value="changeMode">
       {{unit?'Прибавлять к цели':'Записывать количество'}}
-      <span class="switch"><SwitchThumb/></span>
-    </SwitchRoot>
+    </SwitchField>
     <div class="fields">
       <NumberField :label="'План на день'+(unit?' · '+unit:'')" :min="0.001" :max="1000000"
         :disabled="disabled || !effort" :required="!!effort" :placeholder="effort?'15':'—'"
@@ -29,5 +28,5 @@ function changeMode(enabled) {
 </template>
 <style scoped>
 .effort-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-small{color:var(--muted);font-size:13px}
+small{color:var(--muted);font-size:var(--caption)}
 </style>

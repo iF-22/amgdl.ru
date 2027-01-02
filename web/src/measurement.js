@@ -80,3 +80,12 @@ export function clash(a,b) {
   return false
 }
 export const duplicateMessage = 'На это время уже есть такое действие. Измените его или выберите другое время.'
+
+// A measurement can reach the target. Only the starting point defines the scale.
+export function targetIssue(goal) {
+  const start = goal.baseline ?? goal.value
+  if (automatic(goal) && goal.target<=start)
+    return 'Для суммы действий цель должна быть больше исходного значения.'
+  if (goal.target===start) return 'Начальный и желаемый результаты должны различаться.'
+  return ''
+}

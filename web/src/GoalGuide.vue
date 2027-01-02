@@ -1,20 +1,19 @@
 <script setup>
-import FormNotice from './ui/FormNotice.vue'
-import TextField from './ui/TextField.vue'
+import ConfirmDialog from './ui/ConfirmDialog.vue'
+import VersionConflict from './ui/VersionConflict.vue'
+import { goalText } from './format'
+import { describeTask } from './review'
+import PlanForm from './ui/PlanForm.vue'
 import NumberField from './ui/NumberField.vue'
 import { ref, computed, nextTick, watch } from 'vue'
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Plus, X, Pencil, CalendarCheck, Target } from 'lucide-vue-next'
 import { StepperRoot, StepperItem, StepperTrigger, ToggleGroupRoot, ToggleGroupItem } from 'reka-ui'
-import Modal from './ui/Modal.vue'
-import DayPicker from './ui/DayPicker.vue'
-import TimeField from './ui/TimeField.vue'
-import TaskReminder from './TaskReminder.vue'
 import GoalName from './ui/GoalName.vue'
 import MeasurementFields from './MeasurementFields.vue'
-import { automatic, cadence, clash, duplicateMessage, matchesUnit, defaultCheck } from './measurement'
-import EffortFields from './EffortFields.vue'
-import { formatDay, icons, weekdays } from './plan'
-import { everyDay, examples, newGuide, newIntention, firstDay, firstReview } from './guide'
+import { automatic, targetIssue, cadence, clash, duplicateMessage, matchesUnit, defaultCheck } from './measurement'
+import TaskFields from './TaskFields.vue'
+import { formatDay, icons } from './plan'
+import { examples, newGuide, newIntention, firstDay, firstReview } from './guide'
 import { useFieldVisibility } from './ui/fieldVisibility'
 
 const props = defineProps({
@@ -47,16 +46,13 @@ const step = computed(()=>state.value.step)
 const review = computed(()=>firstReview(props.today, goal.value.due, state.value.intentions))
 const heading = ref(null)
 const form = ref(null)
-useFieldVisibility(form)
+useFieldVisibility(()=>form.value?.$el)
 const error = ref('')
 const remoteDraft = ref(null)
 let submitted = null
 const longDate = day => formatDay(day, {day:'numeric', month:'long',year:'numeric'})
-const repeat = days => days.length === 7 ? 'Каждый день' : weekdays.filter((_,i)=>days.includes(i)).join(', ')
 
-watch(state, () => {
-  error.value = ''
-}, {deep:true})
+watch([state,()=>state.value.intentions.length], () => { error.value = '' })
 
 // Refreshes may bring in a later step from another device while this form is open.
 watch(() => props.initial, (current, previous) => {
@@ -113,29 +109,23 @@ async function jump(to) {
   heading.value?.focus({preventScroll:true})
   window.scrollTo(0,0)
 }
-function next() {
+function next(report) {
   if (props.saving || remoteDraft.value) return
-  const {value,target,due} = goal.value
+  const {due} = goal.value
   const items = state.value.intentions
-  if (step.value===0 && !goal.value.title || step.value===1 && !goal.value.unit) {
-    error.value='Заполните поле текстом.'
-    return
-  }
+  if (step.value===0 && !goal.value.title) return report('Введите название цели.', 'input')
+  if (step.value===1 && !goal.value.unit) return report('Заполните единицу измерения.', '.amounts .field-row input')
   if (step.value===1) {
     if (!due || due<props.today) {
-      error.value='Выберите срок цели, начиная с сегодняшнего дня.'
-      return
+      return report('Выберите срок цели, начиная с сегодняшнего дня.', '.due-date button')
     }
     const sum = automatic(goal.value)
     const {frequency,firstCheck}=goal.value
     if (!sum && frequency!=='event' && (!firstCheck || firstCheck<props.today || firstCheck>due)) {
-      error.value='Выберите первую проверку с сегодняшнего дня до срока цели включительно.'
-      return
+      return report('Выберите первую проверку с сегодняшнего дня до срока цели включительно.', '.first-check button')
     }
-    if (value===target || sum && value>target) {
-      error.value=sum?'Для суммы действий цель должна быть больше начального значения.':'Начальный и желаемый результаты должны различаться.'
-      return
-    }
+    const issue = targetIssue(goal.value)
+    if (issue) return report(issue, '[name=target]', ()=>targetIssue(goal.value))
     if (sum) {
       items[0].effort ||= {amount:'',unit:goal.value.unit}
       for (const t of items) if(t.effort && !matchesUnit(t,goal.value)) t.effort={amount:'',unit:goal.value.unit}
@@ -145,22 +135,17 @@ function next() {
   }
   if (step.value===2) {
     for (const [i, task] of items.entries()) {
-      if (!task.title || !task.days.length) {
-        error.value='Укажите название и дни для действия № '+(i+1)+'.'
-        return
-      }
-      if (firstDay(task.days,props.today)>due) {
-        error.value='Первое действие запланировано после срока цели. Измените дни или срок.'
-        return
-      }
-      if (items.slice(0,i).some(other=>clash({...task,start:props.today},{...other,start:props.today}))) {
-        error.value=duplicateMessage
-        return
-      }
+      const row = form.value.$el.querySelectorAll('.intention')[i]
+      if (!task.title) return report('Введите название действия № '+(i+1)+'.', row.querySelector('textarea'))
+      const dayIssue = ()=>!task.days.length ? 'Выберите дни для действия № '+(i+1)+'.'
+        : firstDay(task.days,props.today)>due ? 'Первое действие запланировано после срока цели. Измените дни или срок.' : ''
+      if (dayIssue()) return report(dayIssue(),row.querySelector('.weekdays button'),dayIssue)
+      const duplicate = ()=>items.slice(0,i).some(other=>clash({...task,start:props.today},{...other,start:props.today}))
+        ? duplicateMessage : ''
+      if (duplicate()) return report(duplicateMessage, row.querySelector('textarea'), duplicate)
     }
     if (automatic(goal.value) && !items.some(t=>matchesUnit(t,goal.value))) {
-      error.value='Добавьте хотя бы одно действие с количеством в единицах цели.'
-      return
+      return report('Добавьте хотя бы одно действие с количеством в единицах цели.', '.effort-fields [role=switch]')
     }
     if (!automatic(goal.value) && goal.value.frequency!=='event' && goal.value.firstCheck<review.value.first)
       goal.value.firstCheck=defaultCheck(review.value.first,goal.value.frequency,due)
@@ -187,37 +172,32 @@ function next() {
       </StepperRoot>
     </div>
 
-    <form ref="form" class="question" @submit.prevent="next">
-      <div class="step-top">
-        <span>Шаг {{step+1}} из {{steps.length}} · {{steps[step][0]}}</span>
-        <button type="button" :disabled="saving" @click="leave()">{{count?'К плану':'Позже'}}<X :size="16"/></button>
-      </div>
-      <div v-if="remoteDraft" role="alert" class="conflict">
-        <p>На другом устройстве есть изменения в черновике. Какой вариант продолжить?</p>
-        <button type="button" @click="useRemote">С другого устройства</button>
-        <button type="button" @click="remoteDraft=null">С этого устройства</button>
-      </div>
-      <h1 id="guide-title" ref="heading" tabindex="-1">{{steps[step][1]}}</h1>
-      <p class="hint">{{steps[step][2]}}</p>
+    <PlanForm v-model:error="error" ref="form" class="question" :hint="steps[step][2]" @submit="next">
+      <template #heading>
+        <div class="step-top">
+          <span>Шаг {{step+1}} из {{steps.length}} · {{steps[step][0]}}</span>
+          <button type="button" class="text-action" :disabled="saving" @click="leave()">{{count?'К плану':'Позже'}}<X :size="16"/></button>
+        </div>
+        <VersionConflict v-if="remoteDraft" title="Черновик изменён на другом устройстве" :busy="saving"
+          @resolve="$event ? remoteDraft=null : useRemote()"/>
+        <h1 id="guide-title" ref="heading" tabindex="-1">{{steps[step][1]}}</h1>
+      </template>
 
       <div v-if="step===0" class="questions">
         <GoalName v-model="state.goal" label="Моя цель"/>
-        <Modal v-model:open="replacing" title="Заменить черновик?" size="confirm">
+        <ConfirmDialog v-model:open="replacing" title="Заменить черновик?"
+          :action="replacement?'Заменить':'Очистить'" @confirm="replaceDraft">
           <p>{{replacement?'Цель и действия будут взяты из шаблона «'+replacement.label+'».':'Поля цели и действий будут очищены.'}}</p>
-          <div class="actions">
-            <button type="button" @click="replacing=false">Отмена</button>
-            <button class="primary" type="button" @click="replaceDraft">{{replacement?'Заменить':'Очистить'}}</button>
-          </div>
-        </Modal>
+        </ConfirmDialog>
         <div v-if="availableExamples.length" class="samples">
           <div class="field-heading">
             <h3>Шаблоны целей</h3>
-            <button type="button" class="clear-example" :disabled="!state.example" aria-haspopup="dialog" @click="choose()">Убрать шаблон</button>
+            <button type="button" class="text-action clear-example" :disabled="!state.example" aria-haspopup="dialog" @click="choose()">Убрать шаблон</button>
           </div>
           <ToggleGroupRoot type="single" orientation="vertical" aria-label="Шаблоны целей" :model-value="state.example ?? ''"
             @update:model-value="choose(availableExamples.find(sample=>sample.label===$event))">
             <ToggleGroupItem v-for="sample in availableExamples" :key="sample.label" :value="sample.label"
-              :aria-haspopup="goal.title?'dialog':undefined" :class="'color'+sample.icon">
+              :aria-haspopup="goal.title?'dialog':undefined" class="choice" :class="'color'+sample.icon">
               <span class="tile"><component :is="icons[sample.icon]"/></span>
               {{sample.label}}
               <Check v-if="state.example===sample.label" :size="18"/><ChevronRight v-else :size="18"/>
@@ -231,22 +211,16 @@ function next() {
       </div>
 
       <div v-else-if="step===2" class="questions">
-        <p class="context"><Target :size="18"/>{{goal.title}} · {{goal.value}} → {{goal.target}} {{goal.unit}}</p>
+        <p class="context"><Target :size="18"/>{{goal.title}} · {{goalText(goal)}}</p>
         <div class="intention" v-for="(task,i) in state.intentions" :key="i">
-          <TextField multiline :label="'Действие '+(i+1)" required v-model="task.title" maxlength="130" placeholder="После завтрака рассказать другу о своих планах на английском">
+          <TaskFields v-model="state.intentions[i]" :title-label="'Действие '+(i+1)"
+            :unit="automatic(goal)?goal.unit:undefined" :require-effort="automatic(goal) && i===0 && !!task.effort">
             <template #action>
-              <button type="button" v-if="state.intentions.length>1" @click="state.intentions.splice(i,1)">Удалить</button>
+              <button type="button" class="text-action danger" v-if="state.intentions.length>1" @click="state.intentions.splice(i,1)">Удалить</button>
             </template>
-          </TextField>
-          <EffortFields v-model="task.effort" :unit="automatic(goal)?goal.unit:undefined" :required="automatic(goal) && i===0 && !!task.effort"/>
-          <div class="when">
-            <TimeField v-model="task.time"/>
-            <button type="button" @click="task.days=[...everyDay]">Каждый день</button>
-          </div>
-          <TaskReminder :time="task.time" v-model="task.remind"/>
-          <DayPicker v-model="task.days"/>
+          </TaskFields>
         </div>
-        <button type="button" class="more-task" @click="state.intentions.push(newIntention())"><Plus :size="18"/>Ещё одно действие</button>
+        <button type="button" class="text-action more-task" @click="state.intentions.push(newIntention())"><Plus :size="18"/>Ещё одно действие</button>
       </div>
 
       <div v-else class="questions">
@@ -256,21 +230,20 @@ function next() {
           :max="1000000000" v-model="state.expected" placeholder="Можно оставить пустым"><small>По желанию</small></NumberField>
         <div class="recap">
           <button type="button" @click="jump(1)">
-            <Target/><span><strong>{{goal.title}}</strong>{{goal.value}} → {{goal.target}} {{goal.unit}} к {{longDate(goal.due)}}</span><Pencil/>
+            <Target/><span><strong>{{goal.title}}</strong>{{goalText(goal)}} к {{longDate(goal.due)}}</span><Pencil/>
           </button>
           <button type="button" v-for="(task,i) in state.intentions" :key="i" @click="jump(2)">
-            <CalendarCheck/><span><strong>{{task.title}}</strong>{{task.effort ? task.effort.amount+' '+task.effort.unit+' · ':''}}{{repeat(task.days)}}{{task.time?' · '+task.time:''}}</span><Pencil/>
+            <CalendarCheck/><span><strong>{{task.title}}</strong>{{describeTask(task)}}</span><Pencil/>
           </button>
         </div>
         <p class="note">Первое действие {{review.first===today?'сегодня':'— '+formatDay(review.first)}}. Если план кажется слишком плотным, сократите шаг или выберите меньше дней.</p>
       </div>
-      <FormNotice v-model="error"/>
       <div class="guide-actions">
-        <button type="button" v-if="step" :disabled="saving" @click="jump(step-1)"><ArrowLeft :size="17"/>Назад</button>
+        <button class="quiet" type="button" v-if="step" :disabled="saving" @click="jump(step-1)"><ArrowLeft :size="17"/>Назад</button>
         <small v-else>Черновик сохранится при переходе дальше</small>
         <button :disabled="saving || !!remoteDraft" class="primary">{{step===3?'Сохранить план':'Далее'}} <ArrowRight/></button>
       </div>
-    </form>
+    </PlanForm>
   </section>
 </template>
 
@@ -280,8 +253,8 @@ function next() {
   margin: clamp(0px, 3vh, 35px) auto;
   display: grid;
   grid-template-columns: 35% minmax(0, 1fr);
-  border-radius: 26px;
-  overflow: hidden;
+  border-radius: var(--radius-panel);
+  overflow: clip;
   border: 1px solid var(--line);
   background: var(--paper);
   box-shadow: 0 15px 50px #12203106;
@@ -299,52 +272,44 @@ li:not(:last-of-type)::after {
   content:''; width:1px; background:currentColor; opacity:.2;
   position:absolute; top:36px; bottom:2px; left:17px
 }
-li button { width:100%; justify-content:flex-start; gap:15px; font-size:16px }
+li button { width:100%; justify-content:flex-start; gap:15px; font-size:var(--input) }
 li button:disabled { opacity:.64 }
-li b { display:grid;place-items:center; width:34px;height:34px; border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:50%;font-size:14px }
+li b { display:grid;place-items:center; width:34px;height:34px; border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:50%;font-size:var(--label) }
 .reached button:disabled,.reached button { opacity:1; font-weight:750 }
 .reached b { color:var(--accent);border-color:var(--accent) }
-[aria-current] b { color:white; background:var(--red); border-color:var(--red) }
+[aria-current] b { color:var(--accent); background:var(--tint); box-shadow:inset 0 0 0 1px currentColor }
 .question { display:flex; flex-direction:column; padding:45px 9% 42px; min-width:0 }
-.step-top, .guide-actions, .when { display:flex; align-items:center; justify-content:space-between; gap:12px }
-.step-top { font-size:13px;font-weight:750;color:var(--accent) }
-.step-top button,.guide-actions small,.clear-example { font-size:13px; color:var(--muted) }
+.step-top, .guide-actions { display:flex; align-items:center; justify-content:space-between; gap:var(--gap-md) }
+.step-top { font-size:var(--caption);font-weight:750;color:var(--accent) }
+.step-top button,.guide-actions small,.clear-example { font-size:var(--caption); color:var(--muted) }
 .step-top button:hover,.clear-example:hover {color:var(--accent)}
 h1 { margin:22px 0 12px; font-size:clamp(32px,3vw,40px); letter-spacing:-.043em; line-height:1.08;outline:none;text-wrap:balance }
-.hint,.note { color:color-mix(in srgb,var(--ink) 28%,var(--muted));line-height:1.58 }
-.hint { margin-bottom:26px }
-.note { font-size:14px }
-.questions {display:grid;grid-template-columns:minmax(0,1fr);gap:19px}
-h3 { display:block; font-size:14px; font-weight:700 }
+.note { color:color-mix(in srgb,var(--ink) 28%,var(--muted));line-height:1.58 }
+.question :deep(.form-guidance){margin-bottom:var(--space)}
+.note { font-size:var(--label) }
+.questions,.intention {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space)}
+h3 { display:block; font-size:var(--label); font-weight:700 }
 .questions small { color:var(--muted); font-weight:500; margin-left:8px }
-.samples,.samples [role=group] { display:grid;gap:8px }
+.samples,.samples [role=group] { display:grid;gap:var(--gap-sm) }
 .clear-example:disabled{visibility:hidden}
 .samples h3 { margin-bottom:3px }
-.samples button:not(.clear-example) { font-size:14px; justify-content:flex-start; gap:13px; padding:10px 15px 10px 11px; border:1px solid var(--line); border-radius:13px }
+.samples button:not(.clear-example) { font-size:var(--label); justify-content:flex-start; gap:var(--gap-md); padding:10px var(--gap-lg) 10px var(--gap-md) }
 .samples .tile { height:34px; width:34px; border-radius:10px }
 .samples .tile svg { width:19px;height:19px }
 .samples button>svg {margin-left:auto;color:var(--muted)}
-.samples button[aria-pressed=true],.samples button:hover:not(.clear-example) {color:var(--ink);border-color:var(--color); background:color-mix(in srgb,var(--color) 5%,var(--paper))}
-.samples [aria-pressed=true]>svg { color:var(--color) }
+.samples [aria-pressed=true]>svg { color:var(--accent) }
 .guide-actions { margin-top:auto;padding-top:30px }
-.guide-actions .primary { padding:14px 22px;gap:18px;min-width:132px;font-size:15px }
-.context, .recap { background:var(--bg); border-radius:12px; font-size:14px; overflow-wrap:anywhere }
-.context { display:flex;align-items:center;gap:12px;padding:13px 15px }
+.guide-actions .primary {min-width:132px}
+.context, .recap { background:var(--bg); border-radius:var(--radius); font-size:var(--label); overflow-wrap:anywhere }
+.context { display:flex;align-items:center;gap:var(--gap-md);padding:13px 15px }
 .context svg {color:var(--accent)}
-.intention>.field{margin-bottom:12px}
-.intention+.intention {border-top:1px solid var(--line);padding-top:20px}
-.when {margin:12px 0;align-items:end;flex-wrap:wrap}
-.when>.field{flex:1;min-width:158px}
-.when>button {min-height:44px}
-.when>button,.more-task {font-size:14px;color:var(--accent)}
+.intention+.intention {border-top:1px solid var(--line);padding-top:var(--space)}
 .more-task {justify-self:start}
-.conflict {padding:14px;background:var(--soft);border-radius:12px;margin-top:12px;font-size:14px}
-.conflict button {color:var(--accent);margin:10px 12px 0 0}
 .recap {padding:0 18px}
 .recap button {display:flex;align-items:center;justify-content:flex-start;gap:14px;width:100%;padding:16px 0;text-align:left}
 .recap button+button {border-top:1px solid var(--line)}
-.recap button>span {flex:1;font-size:13px;font-weight:550;color:var(--muted)}
-.recap strong {display:block;font-size:15px;color:var(--ink);margin-bottom:4px}
+.recap button>span {flex:1;font-size:var(--caption);font-weight:550;color:var(--muted)}
+.recap strong {display:block;font-size:var(--body);color:var(--ink);margin-bottom:4px}
 .recap button>svg:first-child {color:var(--accent);width:20px}
 .recap button>svg:last-child {width:15px}
 @media (max-width:980px) {
@@ -352,26 +317,23 @@ h3 { display:block; font-size:14px; font-weight:700 }
   .journey {padding-left:10%;background-position:center bottom,63% bottom}
   .journey h2 {font-size:21px}
   .question {padding:36px 7%}
-  li button {font-size:15px;gap:9px}
+  li button {font-size:var(--body);gap:9px}
 }
 @media (max-width:735px) {
-  .guide {display:block;border-radius:19px}
+  .guide {display:block}
   .journey {padding:18px 22px; background:linear-gradient(90deg,var(--mist),transparent 60%),var(--art) 53% 54% / cover}
-  .journey h2 {font-size:18px}
+  .journey h2 {font-size:var(--subtitle)}
   ol {display:flex;gap:9px;margin-top:12px}
   li {padding:0}
   li button {display:block}
   li button:disabled {opacity:1}
-  li b {width:26px;height:26px;background:var(--mist);font-size:13px}
+  li b {width:26px;height:26px;background:var(--mist);font-size:var(--caption)}
   li span,li:not(:last-of-type)::after {display:none}
   .question {padding:21px}
   h1 {font-size:32px;margin:17px 0 10px}
-  .hint {font-size:14px;margin-bottom:19px}
-  .questions {gap:16px}
   .samples button:not(.clear-example){padding:8px 10px}
   .guide-actions {padding-top:22px}
-  .guide-actions .primary {padding:12px 16px;min-width:108px;gap:12px}
-  .when {gap:6px}
+  .guide-actions .primary {min-width:108px}
 }
 @media (max-width:480px) {
   .journey {background-size:cover,auto 138px;background-position:center,39% 57%}
@@ -382,7 +344,7 @@ h3 { display:block; font-size:14px; font-weight:700 }
   .question {padding:15px}
   h1 {font-size:29px}
   .step-top button {gap:3px}
-  .guide-actions .primary {font-size:14px;min-width:96px}
-  .samples button:not(.clear-example) {gap:8px;font-size:13px}
+  .guide-actions .primary {min-width:96px}
+  .samples button:not(.clear-example) {gap:var(--gap-sm);font-size:var(--caption)}
 }
 </style>

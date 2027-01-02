@@ -136,7 +136,7 @@ export function usePlan(dialog, notify, makeId) {
     await send()
     return !!account.value
   }
-  async function change(edit) {
+  async function change(edit, onError = notify) {
     if (saving.value || pending.value || (!demo.value && (!account.value || conflict.value))) return false
     generation++
     const next = JSON.parse(JSON.stringify(plan.value))
@@ -147,7 +147,7 @@ export function usePlan(dialog, notify, makeId) {
       sample.value=next
       return true
     } catch {
-      notify('Не удалось записать изменения. Проверьте свободное место в браузере.')
+      onError('Не удалось записать изменения. Проверьте свободное место в браузере.')
       return false
     }
   }

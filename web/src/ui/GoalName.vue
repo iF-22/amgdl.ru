@@ -21,15 +21,15 @@ const names = ['Горы','Языки','Книга','Росток','Здоров
         </button>
       </template>
       <ToggleGroupRoot type="single" :model-value="goal.icon" @update:model-value="goal.icon=$event ?? goal.icon" class="symbols" aria-label="Значок цели">
-        <ToggleGroupItem v-for="(icon,i) in icons" :key="i" :value="i" :class="'color'+i" :aria-label="names[i]"
+        <ToggleGroupItem v-for="(icon,i) in icons" :key="i" :value="i" class="choice" :class="'color'+i" :aria-label="names[i]"
           @click="open=false"><component :is="icon"/></ToggleGroupItem>
       </ToggleGroupRoot>
     </Modal>
   </TextField>
 </template>
 <style scoped>
-.icon-choice{background:var(--tint);color:var(--accent);padding:0 10px;gap:6px;border-radius:12px}
+.icon-choice{background:var(--tint);color:var(--accent);padding:0 10px;gap:6px;border-radius:var(--radius)}
 .symbols{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:2px}
-.symbols button{height:54px;color:var(--color);border-radius:14px;background:color-mix(in srgb,var(--color) 10%,var(--paper))}
-.symbols button[aria-pressed=true],.symbols button:hover{box-shadow:inset 0 0 0 2px currentColor}
+.symbols button{height:54px}
+.symbols button:not([aria-pressed=true]) svg{color:var(--color)}
 </style>

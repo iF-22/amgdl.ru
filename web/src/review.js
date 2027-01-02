@@ -1,4 +1,5 @@
-import { addDays, weekday, isDone, occurs, effortOn, effortSummary, weekdays } from './plan.js'
+import { quantity } from './format.js'
+import { addDays, weekday, isDone, occurs, effortOn, effortSummary, weekdays, formatDay } from './plan.js'
 
 import { automatic, checkOnOrAfter, resultAt, clash, duplicateMessage } from './measurement.js'
 
@@ -10,8 +11,9 @@ export const actions = {
 }
 
 export function describeTask(task) {
-  const days = task.days.length === 7 ? 'Каждый день' : weekdays.filter((_,i)=>task.days.includes(i)).join(', ')
-  return [days, task.time, task.effort && task.effort.amount + ' ' + task.effort.unit].filter(Boolean).join(' · ')
+  const days = !task.days.length && task.start ? 'Один раз · '+formatDay(task.start)
+    : task.days.length === 7 ? 'Каждый день' : weekdays.filter((_,i)=>task.days.includes(i)).join(', ')
+  return [days, task.time, task.effort && quantity(task.effort.amount,task.effort.unit)].filter(Boolean).join(' · ')
 }
 
 export function weeklyGoal(plan, goal, monday, today) {

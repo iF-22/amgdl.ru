@@ -4,14 +4,12 @@ import { Label, TimeFieldRoot, TimeFieldInput, ListboxRoot, ListboxContent, List
 import { parseTime } from '@internationalized/date'
 import { Clock3, X, Check } from 'lucide-vue-next'
 import Modal from './Modal.vue'
-import FormNotice from './FormNotice.vue'
 
-const props = defineProps({label:{type:String,default:'Время'}, required:Boolean, disabled:Boolean})
+const props = defineProps({label:{type:String,default:'Время'}, required:Boolean, disabled:Boolean, errorId:String})
 const time = defineModel({type:String})
 const value = computed(()=>time.value ? parseTime(time.value) : null)
 const open = ref(false)
 const id = useId()
-const issue = ref('')
 const control = ref()
 const reset = ref(0)
 const draft = ref([])
@@ -26,13 +24,9 @@ function center({el}) {
   if (item) el.scrollTop = item.offsetTop - (el.clientHeight-item.offsetHeight)/2
 }
 function apply() {
-  issue.value = ''
   time.value = draft.value.map(digits).join(':')
   open.value = false
-}
-function incomplete() {
-  issue.value = 'Укажите часы и минуты или уберите время.'
-  control.value.querySelector('[data-placeholder]')?.focus({preventScroll:true})
+  control.value.dispatchEvent(new Event('input',{bubbles:true}))
 }
 function paste(event) {
   if (props.disabled) return
@@ -44,10 +38,10 @@ function focusHour() {
   control.value.querySelector('[data-reka-time-field-segment=hour]').focus({preventScroll:true})
 }
 async function clear() {
-  issue.value = ''
   time.value = ''
   // An incomplete Reka field has local segments even when the model is empty.
   reset.value++
+  control.value.dispatchEvent(new Event('input',{bubbles:true}))
   await nextTick()
   if (matchMedia('(pointer:coarse)').matches) control.value.querySelector('.clock').focus({preventScroll:true})
   else focusHour()
@@ -67,27 +61,24 @@ async function clear() {
             <span>{{name}}</span>
             <ListboxRoot v-model="draft[index]" selection-behavior="replace">
               <ListboxContent :aria-label="name" class="values" @vue:mounted="center">
-                <ListboxItem v-for="n in count" :key="n" :value="n-1">{{digits(n-1)}}</ListboxItem>
+                <ListboxItem v-for="n in count" :key="n" class="choice flat" :value="n-1">{{digits(n-1)}}</ListboxItem>
               </ListboxContent>
             </ListboxRoot>
           </div>
         </div>
         <div class="actions">
-          <button type="button" @click="open=false">Отмена</button>
+          <button type="button" class="quiet" @click="open=false">Отмена</button>
           <button type="button" class="primary" @click="apply"><Check/>Готово</button>
         </div>
       </Modal>
       <TimeFieldRoot :key="reset" :disabled="disabled" :model-value="value" @update:model-value="time=$event?.toString().slice(0,5) || ''"
         locale="ru-RU" :hour-cycle="24" granularity="minute" :required="required" :aria-label="label" v-slot="{segments}"
-        class="segments" @keydown="issue=''" @beforeinput="issue=''" @click.self="focusHour" @paste.prevent="paste">
+        class="segments" :aria-invalid="errorId ? true : undefined" :aria-errormessage="errorId" @click.self="focusHour" @paste.prevent="paste">
         <TimeFieldInput v-for="s in segments" :key="s.part" :part="s.part" as="span">
           {{s.part==='literal'?s.value:/\d/.test(s.value)?digits(s.value):s.part==='hour'?'чч':'мм'}}
         </TimeFieldInput>
         <button v-if="!disabled && !required && filled(segments)" type="button" aria-label="Убрать время" @click="clear"><X :size="17"/></button>
-        <template v-if="!disabled && !required && !time && filled(segments)">
-          <VisuallyHidden as="input" required feature="fully-hidden" @invalid.prevent="incomplete"/>
-          <FormNotice v-model="issue"/>
-        </template>
+        <VisuallyHidden v-if="!disabled && !required && !time && filled(segments)" as="input" required data-optional feature="fully-hidden"/>
       </TimeFieldRoot>
     </div>
   </div>
@@ -102,16 +93,14 @@ async function clear() {
 .segments button{margin-left:auto}
 .segments span{display:grid;place-items:center;cursor:text}
 .segments [data-reka-time-field-segment=literal]{pointer-events:none}
-.segments [role=spinbutton]{width:34px;height:38px;border-radius:8px;caret-color:transparent;font-size:16px;font-weight:650}
-.time-control:has(:disabled){background:var(--soft);color:var(--muted);cursor:default}
+.segments [role=spinbutton]{width:34px;height:38px;border-radius:var(--radius-sm);caret-color:transparent;font-size:var(--input);font-weight:650}
 .segments [data-placeholder]{color:var(--muted);font-weight:500}
 .segments [contenteditable=true]:hover{background:var(--soft)}
 .segments span:focus{background:var(--tint);color:var(--accent);outline:0}
-.time-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;text-align:center}
-.values{position:relative;height:228px;overflow-y:auto;overscroll-behavior:contain;border-radius:14px;background:var(--soft);padding:4px;font-size:18px;font-variant-numeric:tabular-nums}
+.time-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap-md);text-align:center}
+.values{position:relative;height:228px;overflow-y:auto;overscroll-behavior:contain;border-radius:14px;background:var(--soft);padding:4px;font-size:var(--subtitle);font-variant-numeric:tabular-nums}
 .values [role=option]{border-radius:11px;cursor:pointer;line-height:44px}
-.values [role=option]:hover{background:var(--paper)}
+.values [role=option]:not([aria-selected=true]):hover{background:var(--paper)}
 .values [role=option]:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
-.values [aria-selected=true],.values [aria-selected=true]:hover{background:var(--red);color:white}
 @media (max-height:460px) and (not (any-pointer:coarse)){.values{height:140px}}
 </style>
