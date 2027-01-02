@@ -18,7 +18,6 @@ const props = defineProps({info:Object, saving:Boolean, save:Function})
 const r = props.info
 const step = ref(0)
 const heading = ref()
-const fields = ref()
 const issue = ref('')
 const draft = ref({
   mode:'keep', sourceId:r.available[0]?.id, check:initialCheck(r), nextExpected:r.nextCheck?.expected ?? '',
@@ -54,14 +53,13 @@ async function go(to) {
   issue.value=''
   step.value=to
   await nextTick()
-  fields.value.scrollTop=0
+  heading.value.closest('.modal').scrollTop=0
   heading.value.focus({preventScroll:true})
 }
 function proceed(report) {
   if (step.value===1 && draft.value.mode!=='keep') {
     if (start.value>addDays(r.next,6)) {
-      issue.value='На эти даты уже есть отметки. Оставьте действие или добавьте отдельное действие.'
-      return
+      return report('На эти даты уже есть отметки. Оставьте действие или добавьте отдельное действие.')
     }
     if (!intent.value.title.trim()) return report('Введите название действия.', '[name=intention]')
     const dayIssue = ()=>intent.value.days.some(d=>d>=weekday(start.value))
@@ -84,74 +82,83 @@ function proceed(report) {
 
 <template>
   <PlanForm v-model:error="issue" class="weekly" @submit="proceed">
-    <header>
+    <template #heading>
       <div class="eyebrow">Шаг {{step+1}} из 3 · {{formatDay(r.monday)}} — {{formatDay(r.last)}}</div>
       <DialogTitle as-child><h2 tabindex="-1" ref="heading">{{['Что получилось?', 'Что стоит изменить?', 'Как проверим решение?'][step]}}</h2></DialogTitle>
-    </header>
-    <div ref="fields" class="item-fields">
+    </template>
+    <template v-if="step===1" #intro>
       <div class="title">{{r.goal.title}}</div>
-      <template v-if="step===0">
-        <div v-if="r.experiment" class="insight"><b>Что решили проверить</b>{{r.experiment}}</div>
-        <div class="evidence">
-          <div v-if="hasValue(r.before)">{{r.sum?'К началу недели':r.prior?'Прошлый замер':'На старте'}} · <b>{{quantity(r.before,r.unit)}}</b></div>
-          <div v-for="row in r.rows" :key="row.task.id">
-            {{row.task.title}}
-            <b v-if="row.effort">{{progressText(row.effort)}}</b>
-            <b v-else>{{progressText({actual:row.count,target:row.days,unit:'раз'})}}</b>
-          </div>
+      <p>Выберите одно изменение. Так через неделю будет проще понять, что помогло.</p>
+    </template>
+    <div v-if="step!==1" class="title">{{r.goal.title}}</div>
+    <template v-if="step===0">
+      <div v-if="r.experiment" class="insight"><b>Что решили проверить</b>{{r.experiment}}</div>
+      <div class="evidence">
+        <div v-if="hasValue(r.before)">{{r.sum?'К началу недели':r.prior?'Прошлый замер':'На старте'}} · <b>{{quantity(r.before,r.unit)}}</b></div>
+        <div v-for="row in r.rows" :key="row.task.id">
+          {{row.task.title}}
+          <b v-if="row.effort">{{progressText(row.effort)}}</b>
+          <b v-else>{{progressText({actual:row.count,target:row.days,unit:'раз'})}}</b>
         </div>
-        <p v-if="r.ongoing">Неделя ещё идёт. В плане учтены все дни до воскресенья.</p>
-        <p v-if="r.sum">Всего по цели · {{progressText({actual:check.actual,target:r.goal.target,unit:r.unit})}}</p>
-        <p v-else-if="!r.canMeasure && r.scheduledDate">Следующий замер · {{formatDay(r.scheduledDate)}}</p>
-        <div v-if="r.canMeasure" class="fields">
-          <NumberField :label="'Ориентир, '+r.unit" v-model="check.expected" placeholder="Не задан"/>
-          <NumberField :label="'Результат, '+r.unit" data-initial-focus v-model="check.actual" placeholder="Нет замера"/>
-        </div>
-        <div class="insight" :class="{feedback:r.canMeasure}" aria-live="polite"><b>{{tip[0]}}</b>{{tip[1]}}</div>
-        <TextField multiline label="Что помогло или помешало?" v-model="check.lesson" maxlength="400"
-          placeholder="Например, пересказывать текст стало легче, но в диалоге я всё ещё теряюсь."/>
+      </div>
+      <p v-if="r.ongoing">Неделя ещё идёт. В плане учтены все дни до воскресенья.</p>
+      <p v-if="r.sum">Всего по цели · {{progressText({actual:check.actual,target:r.goal.target,unit:r.unit})}}</p>
+      <p v-else-if="!r.canMeasure && r.scheduledDate">Следующий замер · {{formatDay(r.scheduledDate)}}</p>
+      <div v-if="r.canMeasure" class="fields">
+        <NumberField :label="'Ориентир, '+r.unit" v-model="check.expected" placeholder="Не задан"/>
+        <NumberField :label="'Результат, '+r.unit" data-initial-focus v-model="check.actual" placeholder="Нет замера"/>
+      </div>
+      <div class="insight" :class="{feedback:r.canMeasure}" aria-live="polite"><b>{{tip[0]}}</b>{{tip[1]}}</div>
+      <TextField multiline label="Что помогло или помешало?" v-model="check.lesson" maxlength="400"
+        placeholder="Например, пересказывать текст стало легче, но в диалоге я всё ещё теряюсь."/>
+    </template>
+    <template v-if="step===1">
+      <OptionGroup class="options" label="Решение на неделю" :options="options" :model-value="draft.mode" @update:model-value="choose"/>
+      <div v-if="keeping" class="evidence">
+        <b>Расписание останется без изменений</b>
+        <div v-for="task in r.available" :key="task.id">{{task.title}}<small>{{describeTask(task)}}</small></div>
+        <p v-if="!r.available.length">Повторяющихся действий нет.</p>
+      </div>
+      <template v-else>
+        <ChoiceField v-if="editing" label="Какое действие?" :model-value="draft.sourceId" :options="r.available"
+          @update:model-value="draft.sourceId=$event;choose(draft.mode)"/>
+        <TaskFields :key="draft.sourceId+draft.mode" v-model="draft.intention" :from="weekday(start)"
+          :title-label="draft.mode==='edit'?undefined:'Новое действие'" :unit="linkedUnit?r.goal.unit:undefined"
+          :require-effort="r.sum && editing && matchesUnit(source,r.goal)"/>
+        <p>Изменения действуют с {{formatDay(start)}}. Старые отметки сохранятся.</p>
       </template>
-      <template v-if="step===1">
-        <p>Выберите одно изменение. Так через неделю будет проще понять, что помогло.</p>
-        <OptionGroup class="options" label="Решение на неделю" :options="options" :model-value="draft.mode" @update:model-value="choose"/>
-        <div v-if="keeping" class="evidence">
-          <b>Расписание останется без изменений</b>
-          <div v-for="task in r.available" :key="task.id">{{task.title}}<small>{{describeTask(task)}}</small></div>
-          <p v-if="!r.available.length">Повторяющихся действий нет.</p>
-        </div>
-        <template v-else>
-          <ChoiceField v-if="editing" label="Какое действие?" :model-value="draft.sourceId" :options="r.available"
-            @update:model-value="draft.sourceId=$event;choose(draft.mode)"/>
-          <TaskFields :key="draft.sourceId+draft.mode" v-model="draft.intention" :from="weekday(start)"
-            :title-label="draft.mode==='edit'?undefined:'Новое действие'" :unit="linkedUnit?r.goal.unit:undefined"
-            :require-effort="r.sum && editing && matchesUnit(source,r.goal)"/>
-          <p>Изменения действуют с {{formatDay(start)}}. Старые отметки сохранятся.</p>
-        </template>
-      </template>
-      <template v-else-if="step===2">
-        <div class="evidence">
-          <div v-if="editing">Было · {{source.title}}<small>{{describeTask(source)}}</small></div>
-          <div v-if="draft.mode!=='keep'">С {{formatDay(start)}} · {{intent.title}}<small>{{describeTask(intent)}}</small></div>
-          <div v-else>Расписание останется без изменений.</div>
-        </div>
-        <TextField multiline label="Что хочу проверить?" v-model="check.adjust" maxlength="400"
-          placeholder="Если буду практиковать диалог, смогу дольше говорить без подсказок."/>
-        <NumberField v-if="r.nextCheck" :label="'Ориентир к '+deadline+', '+r.unit+' · по желанию'"
-          v-model="draft.nextExpected" :placeholder="hasValue(check.actual)?'Сейчас '+numberText(check.actual):'Ожидаемый результат'"/>
-        <p>Через неделю в «Итогах» вы увидите своё решение и сможете его пересмотреть.</p>
-      </template>
-    </div>
-    <div class="actions">
+    </template>
+    <template v-else-if="step===2">
+      <div class="evidence">
+        <div v-if="editing">Было · {{source.title}}<small>{{describeTask(source)}}</small></div>
+        <div v-if="draft.mode!=='keep'">С {{formatDay(start)}} · {{intent.title}}<small>{{describeTask(intent)}}</small></div>
+        <div v-else>Расписание останется без изменений.</div>
+      </div>
+      <TextField multiline label="Что хочу проверить?" v-model="check.adjust" maxlength="400"
+        placeholder="Если буду практиковать диалог, смогу дольше говорить без подсказок."/>
+      <NumberField v-if="r.nextCheck" :label="'Ориентир к '+deadline+', '+r.unit+' · по желанию'"
+        v-model="draft.nextExpected" :placeholder="hasValue(check.actual)?'Сейчас '+numberText(check.actual):'Ожидаемый результат'"/>
+      <p>Через неделю в «Итогах» вы увидите своё решение и сможете его пересмотреть.</p>
+    </template>
+    <template #secondary>
       <button v-if="step" type="button" class="quiet" :disabled="saving" @click="go(step-1)"><ArrowLeft :size="16"/>Назад</button>
-      <button class="primary" :disabled="saving">{{step===2?'Сохранить решение':'Далее'}}<ArrowRight v-if="step!==2"/></button>
-    </div>
+    </template>
+    <template #actions>
+      <button class="primary" :disabled="saving" :aria-label="step===2?'Сохранить решение':undefined">
+        <template v-if="step===2">Сохранить<span class="detail"> решение</span></template>
+        <template v-else>Далее<ArrowRight/></template>
+      </button>
+    </template>
   </PlanForm>
 </template>
 
 <style scoped>
-header{display:grid;gap:9px;padding:var(--pad) var(--pad) 0}
-.item-fields{container-type:inline-size}
-.actions{background:var(--paper);padding:12px var(--pad);border-top:1px solid var(--line)}
+.weekly :deep(.item-fields){container-type:inline-size}
+.weekly :deep(footer .item-actions button){flex:1}
+@media (max-width:735px), (any-pointer:coarse){
+  .weekly .detail{display:none}
+  .weekly .eyebrow{padding-right:0;font-size:var(--caption)}
+}
 .weekly h2{outline:none;padding-right:0}
 .eyebrow{font-size:var(--label);color:var(--accent);padding-right:24px}
 .title{font-size:var(--label);margin-top:-5px;color:var(--muted)}

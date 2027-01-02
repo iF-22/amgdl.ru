@@ -14,7 +14,6 @@ import { automatic, targetIssue, cadence, clash, duplicateMessage, matchesUnit, 
 import TaskFields from './TaskFields.vue'
 import { formatDay, icons } from './plan'
 import { examples, newGuide, newIntention, firstDay, firstReview } from './guide'
-import { useFieldVisibility } from './ui/fieldVisibility'
 
 const props = defineProps({
   goals: Array, today: String, count: Number, saving: Boolean,
@@ -46,7 +45,6 @@ const step = computed(()=>state.value.step)
 const review = computed(()=>firstReview(props.today, goal.value.due, state.value.intentions))
 const heading = ref(null)
 const form = ref(null)
-useFieldVisibility(()=>form.value?.$el)
 const error = ref('')
 const remoteDraft = ref(null)
 let submitted = null

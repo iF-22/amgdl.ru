@@ -8,7 +8,8 @@ if (new URL(site).hostname!=='localhost') throw new Error('Use an isolated local
 const button = (page,name)=>page.getByRole('button',{name,exact:typeof name==='string'})
 const click = (page,name)=>button(page,name).click()
 const radio = (page,name)=>page.getByRole('radio',{name}).click()
-const fields = 'input:not([type=hidden],[aria-hidden=true]), textarea, .control, .item-actions, .primary'
+const actions = '.item-actions, .primary'
+const fields = 'input:not([type=hidden],[aria-hidden=true]), textarea, .control, '+actions
 
 async function changeDate(page, trigger) {
   await trigger.scrollIntoViewIfNeeded()
@@ -16,7 +17,7 @@ async function changeDate(page, trigger) {
     await trigger.click()
     const calendar = page.locator('.modal.picker')
     await expect(calendar.locator('.cal-day')).toHaveCount(42)
-    // The opening sheet moves as a whole. Compare the grid once it has arrived.
+    // Compare the grid after the dialog has opened.
     await calendar.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)))
     await stationary(calendar,'.cal-head, .cal-head button, table, .cal-day',async()=>{
       for(let i=0;i<5;i++) await click(page,'Следующий месяц')
@@ -72,7 +73,7 @@ for (const [width,height] of [[320,568],[390,844],[1280,950]]) {
         await baseline.fill('0')
         await expect(editor.locator('.total')).toContainText('0 страниц')
       })
-      await stationary(editor,'h2,.amounts input,.item-actions',async()=>{
+      await stationary(editor,'h2,.amounts input,'+actions,async()=>{
         await radio(page,'Отдельный замер')
         await radio(page,'Сумма действий')
       })
@@ -80,7 +81,7 @@ for (const [width,height] of [[320,568],[390,844],[1280,950]]) {
       await radio(page,'Отдельный замер')
       const frequency = page.getByRole('radiogroup',{name:'Частота проверок'})
       await frequency.scrollIntoViewIfNeeded()
-      await stationary(editor,'.amounts input,.item-actions,[role=radio]',async()=>{
+      await stationary(editor,'.amounts input,[role=radio],'+actions,async()=>{
         for (const name of ['По событию','Раз в месяц']) {
           const choice = frequency.getByRole('radio',{name})
           await choice.click()
@@ -127,7 +128,7 @@ for (const [width,height] of [[320,568],[390,844],[1280,950]]) {
       await stationary(editor,fields,async()=>{await mode.click()})
       const days = editor.locator('.weekdays')
       await days.scrollIntoViewIfNeeded()
-      await stationary(editor,'.weekdays button,.item-actions',async()=>{
+      await stationary(editor,'.weekdays button,'+actions,async()=>{
         for (const day of await days.getByRole('button').all()) await day.click()
       })
       await click(page,'Сохранить')
@@ -240,7 +241,7 @@ for (const [width,initialAmount] of [[360,null],[820,10]]) {
     await click(page,'Разобрать неделю')
     const form=page.locator('.weekly')
     const actual=form.getByLabel('Результат, минут')
-    await stationary(form,fields+',.feedback,.actions',async()=>{
+    await stationary(form,fields+',.feedback',async()=>{
       await form.getByLabel('Ориентир, минут').fill('5')
       for (const text of ['3','2','4','6','0','']) await actual.fill(text)
       await form.getByRole('textbox').fill('Заметка\n'.repeat(45))
@@ -254,7 +255,7 @@ for (const [width,initialAmount] of [[360,null],[820,10]]) {
     await radio(page,'Заменить действие')
     await expect(form.getByLabel('Новое действие')).toHaveValue('')
     await radio(page,'Изменить нагрузку или время')
-    await stationary(form,'.options button,.time-control,.weekdays,.actions',async()=>{
+    await stationary(form,'.options button,.time-control,.weekdays,'+actions,async()=>{
       await expect(amount).toHaveValue(String(initialAmount ?? ''))
       await click(page,'Далее')
       await expect(form.getByRole('alert')).toBeVisible()

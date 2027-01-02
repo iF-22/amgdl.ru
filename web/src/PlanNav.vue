@@ -39,7 +39,7 @@ watch(() => props.page, () => { expanded.value = false })
       :aria-current="page===id ? 'page' : undefined" @click.exact="select($event, id)">
       <component :is="icon" aria-hidden="true"/>{{sections[id]}}
     </a>
-    <Modal v-model:open="expanded" title="Ещё" size="menu">
+    <Modal navigation v-model:open="expanded" title="Ещё">
       <template #trigger>
         <button class="tab"><Ellipsis aria-hidden="true"/>Ещё</button>
       </template>

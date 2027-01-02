@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "test:input": "playwright test --config input.playwright.config.js"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.2.0",

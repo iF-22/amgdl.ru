@@ -13,6 +13,13 @@
 .form-guidance>*{grid-area:1/1}
 .form-guidance:has(.form-notice){position:sticky;top:0;z-index:2;background:var(--paper)}
 .form-guidance .replaced{visibility:hidden}
+.form-guidance.editor-intro{position:static}
+.editor-intro>div:first-child{display:grid;gap:var(--space)}
+form[data-short-input] .form-guidance{position:static}
+form[data-short-input] textarea{
+  --limit:max(44px,var(--page-input-height) - 12px);
+  min-height:min(var(--textarea-height,88px),var(--limit));max-height:var(--limit);
+}
 .hint, .modal p {font-size:var(--label); font-weight:500; line-height:1.5; color:var(--muted)}
 input:where(:not([aria-hidden=true],[type=hidden])),textarea,.control {
   width:100%; min-width:0; min-height:var(--control-height); padding:9px var(--gap-md);
@@ -45,7 +52,7 @@ input:user-invalid,textarea:user-invalid,.field :is(button,input,textarea)[aria-
 .overlay {
   position:fixed;inset:0;z-index:10;display:grid;place-items:center;
   /* The page can shrink before iOS reports the new visual viewport height. */
-  max-height:100%;
+  max-height:100%;container:dialog / size;
   grid-template:minmax(0,1fr)/minmax(0,1fr);
   padding-block:max(12px,env(safe-area-inset-top),env(safe-area-inset-bottom));
   padding-inline:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
@@ -75,26 +82,42 @@ input:user-invalid,textarea:user-invalid,.field :is(button,input,textarea)[aria-
 .modal .close:hover {background:var(--soft);color:var(--ink)}
 .modal h2 {padding-right:44px;font-size:var(--title);line-height:1.32}
 .modal.picker h2,.modal.menu h2{font-size:20px}
+.modal.choice-picker{grid-template-rows:auto minmax(44px,1fr);scrollbar-gutter:auto}
+/* Keep the last option fully visible at integer scroll offsets. */
+.modal.choice-picker h2{line-height:1.3}
 .modal label,.modal form{font-size:var(--label);font-weight:650}
-/* The scrolling area ends above the actions, including for focus and keyboard navigation. */
-.modal.illustrated,.modal.wide{grid-template-rows:minmax(0,1fr);padding:0;overflow:hidden;scrollbar-gutter:auto}
-.modal .item-form,.modal .weekly{grid-template-rows:auto minmax(0,1fr) auto;min-height:0;gap:0}
-/* The message shares the middle track, without increasing the intrinsic dialog height. */
-.item-form>.item-actions,.weekly>.actions{grid-row:3}
+/* Only the dialog scrolls. Sticky bars release their space on a short screen. */
+.modal[data-presentation=editor]{
+  padding:0;scrollbar-gutter:auto;overflow-anchor:none;
+  scroll-padding-block:0;
+}
+/* Do not offset the sticky buttons themselves when the browser focuses them. */
+.item-fields :is(input,textarea,[contenteditable=true],button,[role=group],[role=radiogroup]){
+  scroll-margin-block:var(--form-start,0px) var(--form-end,0px);
+}
+/* Hour and minute segments sit inside a taller control. */
+.item-fields .time-control [contenteditable=true]{
+  scroll-margin-block:calc(var(--form-start,0px) + 10px) calc(var(--form-end,0px) + 10px);
+}
+@media(min-width:736px) and (not (any-pointer:coarse)){
+  .modal[data-presentation=editor]{max-height:min(100%,var(--editor-height,100%))}
+}
+.modal[data-presentation=editor]>form{grid-template-rows:auto 1fr auto;gap:0;min-height:min-content}
+[data-form-start],[data-form-end]{position:sticky;z-index:2;background:var(--paper)}
+[data-form-start]{top:0;padding:min(24px,var(--pad)) var(--pad) var(--gap-sm);display:grid;gap:var(--gap-sm)}
+[data-form-end]{bottom:0}
 .item-fields{
-  grid-area:2/1;max-height:calc(100% - var(--notice-height,0px));
   display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--space);
-  overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding-block:10px;
   padding:var(--space) var(--pad);
 }
 .illustrated .close{top:16px;right:16px;color:var(--ink);background:color-mix(in srgb,var(--paper) 86%,transparent)}
 .illustrated .close:hover{background:var(--paper)}
-.item-form>h2 {
-  display:flex;align-items:center;min-height:92px;padding:16px 58px 16px var(--pad);
-  font-size:24px;font-weight:800;letter-spacing:-.75px;
-  background:linear-gradient(to right,#fff7eaf0,#fff7eaaa 31%,transparent 68%),var(--art) center 45%/cover;
+.illustrated [data-form-start] {
+  display:flex;align-items:center;min-height:92px;padding:16px var(--pad);
+  background:linear-gradient(to right,#fff7eaf0,#fff7eaaa 31%,transparent 68%),var(--art) center 45%/cover var(--paper);
 }
-[data-theme=dark] .item-form>h2{background-image:linear-gradient(to right,#121e30ee,#121e3088 38%,transparent 72%),var(--art)}
+.item-form h2 {font-size:24px;font-weight:800;letter-spacing:-.75px}
+[data-theme=dark] .illustrated [data-form-start]{background-image:linear-gradient(to right,#121e30ee,#121e3088 38%,transparent 72%),var(--art)}
 .item-actions {
   display:flex;align-items:center;gap:var(--gap-md);justify-content:flex-end;
   background:var(--paper);border-top:1px solid var(--line);
@@ -114,53 +137,93 @@ input:user-invalid,textarea:user-invalid,.field :is(button,input,textarea)[aria-
 @media(max-width:540px){
   .modal,.modal.picker,.modal.menu{--pad:18px}
   .modal h2,.modal.picker h2,.modal.menu h2{font-size:20px}
-  .item-form>h2{font-size:21px;min-height:78px}
-  .item-form.task-editor>h2{padding-right:50%;text-wrap:balance;font-size:20px;line-height:1.15}
+  .illustrated [data-form-start]{min-height:78px}
+  .item-form h2{font-size:21px}
   .illustrated .close{right:12px;top:12px}
-  .item-actions{gap:6px;padding-block:12px}
-  .item-actions .primary{padding-inline:14px}
   /* Fit both notes and Save above a phone keyboard without resizing on focus. */
-  .modal .review-notes{gap:var(--gap-md);--textarea-height:70px}
+  .review-notes .item-fields{gap:var(--gap-md);--textarea-height:70px}
   .fields,.schedule-fields{gap:var(--gap-sm)}
   input,textarea,.control{padding-inline:var(--gap-sm)}
 }
 @media(max-width:380px){
   .overlay{padding-inline:max(8px,env(safe-area-inset-left),env(safe-area-inset-right))}
   .modal,.modal.picker,.modal.menu{--pad:15px}
-  .item-form>h2,.item-form.task-editor>h2{font-size:19px}
+  .item-form h2{font-size:19px}
   .schedule-fields{grid-template-columns:minmax(0,1fr) 158px}
-  .item-actions .primary{padding-inline:10px}
-  .item-actions .quiet{padding-inline:7px}
 }
 @media(max-height:500px){
   .overlay{padding-block:max(8px,env(safe-area-inset-top),env(safe-area-inset-bottom))}
 }
-/* Keep pickers, menus and confirmations within thumb reach. */
+/* Use one stable origin for every step and nested picker. */
 @media (max-width:735px), (any-pointer:coarse) {
   .overlay{
-    align-items:end;container-type:size;
+    align-items:start;
     padding-block:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-bottom));
   }
-  /* Keep the same edge across focus changes and steps in a scrolling editor.
-     Moving the form on blur can move Save out from under a tap. */
-  .modal:has(.item-fields,input:read-write:not([aria-hidden=true]),textarea:read-write,[contenteditable=true]){
-    align-self:start;max-height:min(100%,var(--form-height,100%));
-  }
-  /* The overlay's content box already excludes the safe areas. Leave room for the focus ring. */
+  .modal[data-presentation=navigation]{align-self:end}
+  /* These bounds already exclude safe areas. Leave room for the focus ring. */
   .modal textarea{
-    --limit:calc(min(100cqh,var(--form-height,100cqh)) - 12px);
+    --limit:max(44px,100cqh - 12px);
     min-height:min(var(--textarea-height,88px),var(--limit));max-height:var(--limit);
   }
   .modal textarea:focus{overscroll-behavior-y:contain}
-  /* With a landscape keyboard, allow the header and actions to scroll
-     instead of squeezing the text area out of the viewport. */
-  .modal.illustrated,.modal.wide{overflow-y:auto}
-  .modal .item-form,.modal .weekly{grid-template-rows:auto minmax(max(112px,68px + var(--notice-height,0px)),1fr) auto}
-  .item-fields{overscroll-behavior-y:auto}
+}
+/* The initial viewport and a keyboard-sized viewport have the same
+   top bar. Only the space for scrolling changes as keys appear. */
+@media(max-width:735px), (any-pointer:coarse){
+  .overlay[data-presentation=editor]{
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background:var(--paper);
+  }
+  .overlay[data-presentation=editor]::before{background:var(--paper);backdrop-filter:none;inset:-100lvh 0}
+  .modal[data-presentation=editor]{
+    width:100%;height:100%;border-radius:0;box-shadow:none;
+    --pad:max(16px,(100cqw - 560px)/2);
+  }
+  .modal[data-presentation=editor]>form{grid-template-rows:max-content minmax(min-content,1fr)}
+  .modal [data-form-start]{
+    display:grid;grid-template-columns:var(--icon-size) minmax(0,1fr) auto;align-items:center;
+    padding:var(--gap-sm) var(--pad);min-height:min-content;border-bottom:1px solid var(--line);
+  }
+  .modal [data-form-start] .close{position:static;grid-column:1;margin-left:-4px}
+  .illustrated [data-form-start]{background-image:linear-gradient(to right,#fff7eaf0,#fff7eac9 57%,transparent 80%),var(--art)}
+  [data-theme=dark] .illustrated [data-form-start]{background-image:linear-gradient(to right,#121e30ee,#121e30bb 57%,transparent 80%),var(--art)}
+  .modal [data-form-start] .editor-title{grid-column:2}
+  .modal [data-form-start] h2{
+    padding:0;font-size:var(--subtitle);line-height:1.2;text-wrap:balance;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  }
+  .modal [data-form-start] .item-actions{grid-column:3;padding:0;border:0;background:none}
+  .modal [data-form-start] .primary{padding-inline:var(--gap-md)}
+  .modal [data-form-start] .primary svg{display:none}
+  .modal .other-actions{display:flex;align-items:center;justify-content:space-between;gap:var(--gap-md)}
+  .other-actions:empty{display:none}
+  .other-actions .danger{margin-left:-7px}
+  .item-fields{padding-block:var(--space)}
+}
+.editor-title{display:grid;gap:var(--gap-sm);min-width:0}
+@container dialog (max-height:140px){
+  .modal.choice-picker{--pad:8px;gap:var(--gap-sm)}
+}
+/* A landscape keyboard may leave room for just one row during dismissal. */
+@container dialog (max-height:93px){
+  .modal.choice-picker{
+    grid-template:minmax(0,1fr) / minmax(0,1fr) var(--icon-size);align-items:center;
+    padding-block:0;gap:var(--gap-xs);
+  }
+  .modal.choice-picker h2{position:absolute;clip-path:inset(50%);width:1px;height:1px;padding:0;overflow:hidden}
+  .modal.choice-picker .close{position:static;grid-area:1/2}
+  .modal.choice-picker .option-list{grid-area:1/1;align-self:stretch}
+}
+@container dialog (max-height:219px){
+  [data-form-start],[data-form-end]{position:relative}
+}
+@container dialog (max-height:420px){
+  [data-form-end],form:has([data-form-end])>[data-form-start]{position:relative}
 }
 /* Safari can leave just 66px above the keyboard and address bar in landscape. */
 @media (max-height:100px) and (any-pointer:coarse) {
-  .overlay{padding-block:4px}
+  .overlay[data-presentation=form]{padding-block:4px}
 }
 @media(max-width:359px){
   .schedule-fields{grid-template-columns:minmax(0,1fr)}

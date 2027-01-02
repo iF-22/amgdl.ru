@@ -26,6 +26,7 @@ import EffortLog from './EffortLog.vue'
 import AccessPanel from './AccessPanel.vue'
 import PlanNav from './PlanNav.vue'
 import { sections, readSection, rememberSection } from './navigation'
+import WeeklyNotes from './WeeklyNotes.vue'
 import WeeklyReview from './WeeklyReview.vue'
 import { weeklyGoal, applyReview, initialCheck, saveMeasurement } from './review'
 import GoalChecks from './GoalChecks.vue'
@@ -520,34 +521,33 @@ async function pushSaved(message) {
   <Modal :open="!!dialog" :size="dialog==='weekly'?'wide':dialog==='goal'?'editor':''"
     :art="dialog==='goal' || dialog==='task'" :locked="locked||saving||busy" @update:open="!$event && close()">
     <WeeklyReview v-if="dialog==='weekly'" :info="reviewed" :saving="saving" :save="commitReview"/>
-    <PlanForm v-if="dialog==='task'||dialog==='goal'" class="item-form" v-model:error="error" :class="{'task-editor':dialog==='task'}" @submit="saveItem">
-      <DialogTitle>{{dialog==='goal'?'Изменить цель':draft.id?'Изменить действие':'Новое действие'}}</DialogTitle>
-      <div class="item-fields">
-        <template v-if="dialog==='goal'">
-          <GoalName v-model="draft" label="Название цели"/>
-          <CollapsibleRoot v-if="draft.vision||draft.obstacle||draft.approach">
-            <CollapsibleTrigger class="disclosure">Прежние заметки о цели<ChevronDown :size="16"/></CollapsibleTrigger>
-            <CollapsibleContent><p>{{draft.vision}}</p><p>{{draft.obstacle}}</p><p>{{draft.approach}}</p></CollapsibleContent>
-          </CollapsibleRoot>
-          <MeasurementFields v-model="draft" :today="today" editing :measured="measured(draft.id)" :current="currentResult"
-            :has-actions="plan.tasks.some(t=>contributes(t,draft))"/>
-        </template>
-        <template v-else>
-          <TaskFields v-model="draft" title-label="Что я сделаю?" initial-focus :unit="sumUnit" allow-once>
-            <template #context>
-              <ChoiceField label="Для какой цели?" :model-value="draft.goal" :options="goals" :disabled="!!draft.entries || !!draft.done.length"
-                @update:model-value="draft.goal=$event;syncActionUnit()"/>
-            </template>
-            <template #hint>
-              <p v-if="automatic(taskGoal) && !sumUnit">В сумму входят только записи в единицах цели ({{taskGoal.unit}}).</p>
-            </template>
-            <template #start>
-              <DatePicker label="Дата начала" v-model="draft.start" :disabled="!!draft.until || !!draft.entries || !!draft.done.length"/>
-            </template>
-          </TaskFields>
-        </template>
-      </div>
-      <div class="item-actions">
+    <PlanForm v-if="dialog==='task'||dialog==='goal'" class="item-form" v-model:error="error"
+      :editor-title="dialog==='goal'?'Изменить цель':draft.id?'Изменить действие':'Новое действие'"
+      :class="{'task-editor':dialog==='task'}" @submit="saveItem">
+      <template v-if="dialog==='goal'">
+        <GoalName v-model="draft" label="Название цели"/>
+        <CollapsibleRoot v-if="draft.vision||draft.obstacle||draft.approach">
+          <CollapsibleTrigger class="disclosure">Прежние заметки о цели<ChevronDown :size="16"/></CollapsibleTrigger>
+          <CollapsibleContent><p>{{draft.vision}}</p><p>{{draft.obstacle}}</p><p>{{draft.approach}}</p></CollapsibleContent>
+        </CollapsibleRoot>
+        <MeasurementFields v-model="draft" :today="today" editing :measured="measured(draft.id)" :current="currentResult"
+          :has-actions="plan.tasks.some(t=>contributes(t,draft))"/>
+      </template>
+      <template v-else>
+        <TaskFields v-model="draft" title-label="Что я сделаю?" initial-focus :unit="sumUnit" allow-once>
+          <template #context>
+            <ChoiceField label="Для какой цели?" :model-value="draft.goal" :options="goals" :disabled="!!draft.entries || !!draft.done.length"
+              @update:model-value="draft.goal=$event;syncActionUnit()"/>
+          </template>
+          <template #hint>
+            <p v-if="automatic(taskGoal) && !sumUnit">В сумму входят только записи в единицах цели ({{taskGoal.unit}}).</p>
+          </template>
+          <template #start>
+            <DatePicker label="Дата начала" v-model="draft.start" :disabled="!!draft.until || !!draft.entries || !!draft.done.length"/>
+          </template>
+        </TaskFields>
+      </template>
+      <template #secondary>
         <ConfirmDialog v-if="draft.id" v-model:open="removing" v-model:error="removalError" :busy="saving" action="Удалить" @confirm="remove" :title="'Удалить «'+draft.title+'»?'">
           <template #trigger>
             <button type="button" class="icon danger" title="Удалить" :disabled="saving"><Trash2/></button>
@@ -555,19 +555,20 @@ async function pushSaved(message) {
           <p>{{dialog==='goal'?'Удалятся также связанные действия и все отметки.':'Удалятся все повторы этого действия и отметки.'}}</p>
         </ConfirmDialog>
         <button type="button" class="quiet" :disabled="saving" @click="close">Отмена</button>
+      </template>
+      <template #actions>
         <button class="primary" :disabled="saving"><Check/>Сохранить</button>
-      </div>
+      </template>
     </PlanForm>
     <EffortLog v-if="dialog==='log'" v-model="draft" :saving="saving" @save="saveEffort"/>
     <PlanForm v-if="dialog==='measure'" @submit="saveCheck">
       <DialogTitle>{{goalMap.get(draft.goal).title}}</DialogTitle>
       <p>Сейчас · {{quantity(goalMap.get(draft.goal).value,draft.unit)}}</p>
-      <NumberField :label="'Новый результат, '+draft.unit" data-initial-focus required v-model="draft.actual" @focus="$event.target.select()"/>
+      <NumberField :label="'Новый результат, '+draft.unit" data-initial-focus required v-model="draft.actual" data-select-initial/>
       <p>Повторный ввод обновит результат за эту неделю.</p>
       <button class="primary" :disabled="saving">Сохранить</button>
     </PlanForm>
-    <PlanForm v-if="dialog==='check'" @submit="saveCheck">
-      <DialogTitle>{{goalMap.get(draft.goal).title}}</DialogTitle>
+    <PlanForm v-if="dialog==='check'" :editor-title="goalMap.get(draft.goal).title" @submit="saveCheck">
       <p>Неделя с {{formatDay(draft.week)}} · укажите общий результат на момент проверки.</p>
       <div class="fields">
         <NumberField :label="'Ориентир, '+draft.unit" v-model="draft.expected"/>
@@ -576,14 +577,9 @@ async function pushSaved(message) {
       <p>Ориентир можно пропустить. Повторный замер обновит результат за эту неделю.</p>
       <TextField multiline label="Что повлияло на результат?" v-model="draft.lesson" maxlength="400"/>
       <TextField multiline label="Что продолжу или изменю?" v-model="draft.adjust" maxlength="400"/>
-      <button class="primary" :disabled="saving">Сохранить</button>
+      <template #actions><button class="primary" :disabled="saving">Сохранить</button></template>
     </PlanForm>
-    <PlanForm v-if="dialog==='review'" class="review-notes" @submit="saveReview">
-      <DialogTitle>Заметки недели</DialogTitle>
-      <TextField multiline preserve-spaces label="Что получилось и что помешало?" data-initial-focus maxlength="1000" v-model="draft.result"/>
-      <TextField multiline preserve-spaces label="Что изменить на следующей неделе?" maxlength="1000" v-model="draft.adjust"/>
-      <button class="primary" :disabled="saving">Сохранить</button>
-    </PlanForm>
+    <WeeklyNotes v-if="dialog==='review'" v-model="draft" :saving="saving" @save="saveReview"/>
     <AccessPanel v-if="dialog==='access'" :initial="access" :ticket="ticket" :unsent="unsent"
       @lock="locked=$event" @signed-in="signedIn" @dismiss="close" @notifications="openBell"/>
     <NotificationPanel v-if="dialog==='push'" :account="account" :unsent="unsent" v-model:busy="busy"

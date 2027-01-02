@@ -1,6 +1,6 @@
 <script setup>
 import { ref, watch, watchEffect, onUnmounted, provide } from 'vue'
-import { ConfigProvider, DialogTitle } from 'reka-ui'
+import { ConfigProvider } from 'reka-ui'
 import { Check, Moon, Sun, RotateCcw, Pencil, Trash2, BookOpen, CalendarDays } from 'lucide-vue-next'
 import { dateKey, addDays, icons, formatDay, mondayOf, weekday } from './plan'
 import { targetIssue } from './measurement'
@@ -27,7 +27,7 @@ import WeekCalendar from './ui/WeekCalendar.vue'
 import TimeField from './ui/TimeField.vue'
 import Modal from './ui/Modal.vue'
 import PlanForm from './ui/PlanForm.vue'
-import { useFieldVisibility } from './ui/fieldVisibility'
+import WeeklyNotes from './WeeklyNotes.vue'
 import { rekaConfig } from './ui/rekaConfig'
 
 const dark = ref(matchMedia('(prefers-color-scheme: dark)').matches)
@@ -87,7 +87,12 @@ const days = ref([0,2,4])
 const minutes = ref(15)
 provide('notificationAccount',ref({enabled:true,settings:{actions:true,minutes}}))
 const taskOpen = ref(false)
-const task = ref({title:'Читать перед сном',start:today,time:'19:30',days:[0,1,2,3,4],effort:{amount:10,unit:'страниц'}})
+const taskGoals = [
+  {id:'book',title:'Прочитать книгу'},
+  {id:'language',title:'Читать на английском без словаря'},
+  {id:'rest',title:'Проводить вечер без телефона'}
+]
+const task = ref({title:'Читать перед сном',goal:'book',start:today,time:'19:30',days:[0,1,2,3,4],effort:{amount:10,unit:'страниц'}})
 const taskDraft = ref()
 const logOpen = ref(false)
 const actual = ref(2.5)
@@ -113,8 +118,15 @@ const time = ref('19:30')
 const note = ref('')
 const valid = ref(false)
 watch([name,amount,minutes,date,time,note],()=>{valid.value=false})
-const fields = ref()
-useFieldVisibility(()=>fields.value?.$el)
+const notesOpen = ref(false)
+const notes = ref({result:'',adjust:''})
+const notesDraft = ref()
+const savedNotes = ref(false)
+function saveNotes() {
+  notes.value = notesDraft.value
+  notesOpen.value = false
+  savedNotes.value = true
+}
 </script>
 
 <template>
@@ -160,7 +172,7 @@ useFieldVisibility(()=>fields.value?.$el)
         <section class="panel">
           <h2>Действия и окна</h2>
           <p class="hint">Одна яркая кнопка для главного действия. Удаление подтверждаем в отдельном окне.</p>
-          <p class="hint">На телефоне откройте «Изменить цель», затем нажмите на значок цели. Форма откроется сверху, а выбор значка — снизу.</p>
+          <p class="hint">На телефоне откройте «Изменить цель», затем нажмите на значок цели. Редактор займёт экран, а выбор значка откроется снизу.</p>
           <div v-if="saved" class="sample">
             <div class="sample-title">
               <component :is="icons[saved.icon]" :size="20"/>
@@ -174,16 +186,15 @@ useFieldVisibility(()=>fields.value?.$el)
                 <template #trigger>
                   <button class="primary"><Pencil/>Изменить цель</button>
                 </template>
-                <PlanForm v-model:error="error" class="item-form" @submit="save">
-                  <DialogTitle>Изменить цель</DialogTitle>
-                  <div class="item-fields">
-                    <GoalName label="Название цели" v-model="draft"/>
-                    <MeasurementFields v-model="draft" :today="today" editing :current="draft.baseline"/>
-                  </div>
-                  <div class="item-actions">
+                <PlanForm v-model:error="error" class="item-form" @submit="save" editor-title="Изменить цель">
+                  <GoalName label="Название цели" v-model="draft"/>
+                  <MeasurementFields v-model="draft" :today="today" editing :current="draft.baseline"/>
+                  <template #secondary>
                     <button class="quiet" type="button" @click="editor=false">Отмена</button>
+                  </template>
+                  <template #actions>
                     <button class="primary"><Check/>Сохранить</button>
-                  </div>
+                  </template>
                 </PlanForm>
               </Modal>
               <button class="subtle" @click="reset"><RotateCcw/>Сбросить</button>
@@ -220,7 +231,7 @@ useFieldVisibility(()=>fields.value?.$el)
 
       <section id="forms" class="panel">
         <h2>Поля и проверка</h2>
-        <PlanForm ref="fields" class="demo-form" hint="Оставьте название пустым и нажмите «Проверить». Фокус вернётся в поле с ошибкой." @input="valid=false" @submit="valid=true">
+        <PlanForm class="demo-form" hint="Оставьте название пустым и нажмите «Проверить». Фокус вернётся в поле с ошибкой." @input="valid=false" @submit="valid=true">
           <TextField v-model="name" label="Название" placeholder="Например, прочитать главу" pattern=".*\S.*" required/>
           <div class="two">
             <NumberField v-model="amount" label="Страниц в день" :min="1" :max="1000" required/>
@@ -238,10 +249,26 @@ useFieldVisibility(()=>fields.value?.$el)
           </div>
         </PlanForm>
       </section>
+      <section id="mobile-input" class="panel">
+        <h2>Окна и мобильный ввод</h2>
+        <p>На телефоне выбор цели, даты и времени открывается сверху, как и другие рабочие окна. Только «Ещё» остаётся рядом с нижней навигацией. На компьютере список раскрывается у поля.</p>
+        <p>Если хотя бы на одном шаге возможен ввод, оставляем нижний край экрана свободным с самого открытия. При показе и скрытии клавиатуры верх окна, заголовок и кнопка сохранения остаются на месте.</p>
+        <p class="hint">При повороте экрана в «Заметках недели» сохраняются выделение и видимая строка с курсором. В «Плане на день» цифра вставляется там, где стоял курсор до поворота.</p>
+        <div class="buttons">
+          <Modal v-model:open="notesOpen">
+            <template #trigger>
+              <button class="subtle" @click="notesDraft={...notes};savedNotes=false"><Pencil/>Открыть заметки</button>
+            </template>
+            <WeeklyNotes v-model="notesDraft" @save="saveNotes"/>
+          </Modal>
+          <a class="quiet" href="#sample-task">К редактору действия</a>
+          <span v-if="savedNotes" role="status">Заметки сохранены в примере.</span>
+        </div>
+      </section>
       <div class="pair">
-        <section class="panel">
+        <section id="sample-task" class="panel">
           <h2>Действие и расписание</h2>
-          <p class="hint">После названия идут количество, время, напоминание и дни. Если расписание остаётся прежним, достаточно сводки.</p>
+          <p class="hint">После названия идут цель, количество, время, напоминание и дни. Если расписание остаётся прежним, достаточно сводки.</p>
           <div class="sample">
             <strong>{{task.title}}</strong>
             <p class="hint">{{describeTask(task)}}</p>
@@ -249,17 +276,19 @@ useFieldVisibility(()=>fields.value?.$el)
               <template #trigger>
                 <button class="subtle" @click="editTask"><Pencil/>Изменить действие</button>
               </template>
-              <PlanForm class="item-form task-editor" @submit="saveTask">
-                <DialogTitle>Изменить действие</DialogTitle>
-                <div class="item-fields">
-                  <TaskFields v-model="taskDraft" title-label="Что я сделаю?" initial-focus allow-once>
-                    <template #start><DatePicker v-model="taskDraft.start" label="Дата начала"/></template>
-                  </TaskFields>
-                </div>
-                <div class="item-actions">
+              <PlanForm class="item-form task-editor" @submit="saveTask" editor-title="Изменить действие">
+                <TaskFields v-model="taskDraft" title-label="Что я сделаю?" initial-focus allow-once>
+                  <template #context>
+                    <ChoiceField label="Для какой цели?" :options="taskGoals" v-model="taskDraft.goal"/>
+                  </template>
+                  <template #start><DatePicker v-model="taskDraft.start" label="Дата начала"/></template>
+                </TaskFields>
+                <template #secondary>
                   <button type="button" class="quiet" @click="taskOpen=false">Отмена</button>
+                </template>
+                <template #actions>
                   <button class="primary"><Check/>Сохранить</button>
-                </div>
+                </template>
               </PlanForm>
             </Modal>
           </div>

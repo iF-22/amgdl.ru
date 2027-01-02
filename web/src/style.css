@@ -12,6 +12,14 @@
 }
 *{box-sizing:border-box}
 body,h1,h2,h3,p{margin:0}
+/* A page with an editor reserves its last row for navigation from the
+   start, even before the first focus and after the keyboard is hidden. */
+@media(max-width:735px), (any-pointer:coarse){
+  #app:has(>main form){position:relative}
+  #app:has(>main form)>nav{position:absolute}
+  #app:has(>main form)::after{display:none}
+  #app:has(>main form) .toast-viewport{inset:max(12px,env(safe-area-inset-top)) 0 auto}
+}
 .shell{width:min(1140px,91%);margin:auto}
 .panel-title,.actions,.fields,.metric,.time,.offline{display:flex;align-items:center}
 main{padding:max(30px,env(safe-area-inset-top)) 0 var(--nav-space)}

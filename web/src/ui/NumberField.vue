@@ -39,7 +39,7 @@ function edit(event) {
 }
 // Some decimal keyboards and the numeric keypad send a dot in a Russian locale.
 function decimal(event) {
-  if (!event.data?.includes('.') || event.isComposing) return
+  if (!event.cancelable || !event.data?.includes('.') || event.isComposing) return
   const el = event.target
   const text = event.data.replaceAll('.',',')
   const next = el.value.slice(0,el.selectionStart)+text+el.value.slice(el.selectionEnd)

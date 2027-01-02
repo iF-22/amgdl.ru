@@ -152,13 +152,16 @@ test('ошибка на телефоне не закрывает заголов�
   await button(form,'Сохранить').click()
   const alert = form.getByRole('alert')
   await expect(alert).toContainText('больше исходного')
-  for (const height of [568,330]) {
+  for (const height of [568,440,330]) {
     await page.setViewportSize({width:320,height})
+    await expect(target).toBeFocused()
     await expect.poll(()=>form.evaluate(el=>{
       const rect = selector=>el.closest('.modal').querySelector(selector).getBoundingClientRect()
       const msg=rect('[role=alert]')
-      return Math.max(rect('.close').bottom,rect('h2').bottom,rect('[name=target]').bottom)<=msg.top &&
-        msg.bottom<=rect('.item-actions').top+1 && rect('.primary').bottom<=innerHeight
+      const target=rect('[name=target]')
+      const controls = [rect('.close'),rect('h2'),rect('.primary')]
+      return controls.every(control=>control.top>=0 && control.bottom<=msg.top+1) &&
+        msg.bottom<=target.top && target.bottom<=innerHeight
     })).toBe(true)
   }
   await form.getByLabel('Название цели').fill('Читаю книгу')
