@@ -8,35 +8,39 @@ export const tiltAvailable = ref(window.isSecureContext && !!window.DeviceOrient
   (navigator.maxTouchPoints > 0 || matchMedia('(any-pointer:coarse)').matches))
 export const tiltEnabled = ref(tiltAvailable.value && localStorage.sceneTilt === 'on')
 export const tiltIssue = ref('')
+export const canRequestTilt = typeof window.DeviceOrientationEvent?.requestPermission === 'function'
+const retry = ref(0)
 
-function setTilt(on, issue = '') {
+// Only an explicit action in the menu may open a permission prompt.
+export async function toggleTilt(on) {
+  if (on && (!tiltAvailable.value || !motionAllowed.value)) return
+  if (on && canRequestTilt) {
+    let granted = false
+    try {
+      granted = await DeviceOrientationEvent.requestPermission() === 'granted'
+    } catch { /* The browser may reject instead of returning 'denied'. */ }
+    if (!granted) {
+      tiltIssue.value = 'Браузер не разрешил доступ к датчикам движения.'
+      return
+    }
+    if (tiltEnabled.value) retry.value++
+  }
   tiltEnabled.value = on
-  tiltIssue.value = issue
+  tiltIssue.value = ''
   if (on) localStorage.sceneTilt = 'on'
   else localStorage.removeItem('sceneTilt')
-}
-
-// Only the switch's user gesture may open a permission prompt.
-export async function toggleTilt(on) {
-  if (!on) return setTilt(false)
-  if (!tiltAvailable.value || !motionAllowed.value) return
-  if (DeviceOrientationEvent.requestPermission) {
-    try {
-      if (await DeviceOrientationEvent.requestPermission() === 'granted') return setTilt(true)
-    } catch { /* The browser may reject instead of returning 'denied'. */ }
-    return setTilt(false, 'Браузер не разрешил доступ к датчикам движения.')
-  }
-  setTilt(true)
 }
 
 const radians = Math.PI / 180
 
 export function useSceneTilt(active) {
   const target = { x:0, y:0 }
-  watch([active, tiltEnabled, motionAllowed], ([visible, enabled, allowed], _, cleanup)=>{
+  watch([active, tiltEnabled, motionAllowed, retry], ([visible, enabled, allowed], _, cleanup)=>{
     if (!visible || !enabled || !allowed) return
     let origin
-    const timeout = setTimeout(()=>setTilt(false, 'Нет данных о наклоне устройства.'), 3000)
+    const timeout = setTimeout(()=>{
+      tiltIssue.value = 'Нет данных о наклоне устройства.'
+    }, 3000)
     function move({beta, gamma}) {
       if (!Number.isFinite(beta) || !Number.isFinite(gamma)) return
       // Project gravity onto the screen so wrapped sensor angles never cause a jump.
@@ -46,6 +50,7 @@ export function useSceneTilt(active) {
       const angle = (screen.orientation?.angle ?? window.orientation ?? 0) * radians
       if (!origin || angle !== origin.angle) {
         clearTimeout(timeout)
+        tiltIssue.value = ''
         origin = {x, y, z, angle}
       }
       // Rotate the initial gravity vector onto the normal of the screen.

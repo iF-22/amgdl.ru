@@ -1,6 +1,6 @@
 <script setup>
 import SwitchField from './ui/SwitchField.vue'
-import { motionAllowed, tiltAvailable, tiltEnabled, tiltIssue, toggleTilt } from './ui/sceneTilt'
+import { canRequestTilt, motionAllowed, tiltAvailable, tiltEnabled, tiltIssue, toggleTilt } from './ui/sceneTilt'
 import Modal from './ui/Modal.vue'
 import { ref, watch, nextTick } from 'vue'
 import { Sun, Target, ChartNoAxesColumn, Ellipsis, BookOpen, UserRound, Bell, Moon, Smartphone, CircleHelp, ChevronRight, Plus, ArrowUp } from 'lucide-vue-next'
@@ -68,6 +68,9 @@ watch(() => props.page, () => { expanded.value = false })
             <Smartphone/>Параллакс при наклоне
           </SwitchField>
           <p v-if="tiltIssue" role="status">{{tiltIssue}}</p>
+          <button v-if="tiltIssue && tiltEnabled && canRequestTilt" type="button" class="subtle" @click="toggleTilt(true)">
+            Запросить доступ к датчикам
+          </button>
         </template>
         <a v-if="page!=='help'" href="/help/" :target="page==='start' ? '_blank' : undefined" rel="noopener" @click="expanded=false">
           <CircleHelp/>О методике<ChevronRight/>
