@@ -326,7 +326,10 @@ void main() {
     float sway = 2.24 * sin(2.16*t - .009*p.x) + .71 * sin(3.7*t + .024*p.y);
     float tip = tipFlex * (1.-smoothstep(1590.,1760.,p.x));
     vec2 bend = vec2(.43,1.) + tip*vec2(.34,1.96);
-    uv -= pine * shore.z * (bend * sway + vec2(1.,.58) * (4.4 + 1.1*sin(3.2*t)));
+    // Amplify the oscillation around the steady wind deflection.
+    vec2 wind = vec2(1.,.58);
+    vec2 motion = bend * sway + wind * (1.1*sin(3.2*t));
+    uv -= pine * shore.z * (4.4 * wind + 1.5 * motion);
   }
 
   // The disc and the stronger reflection share a single rise and fall.

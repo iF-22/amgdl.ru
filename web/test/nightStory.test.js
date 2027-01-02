@@ -200,6 +200,21 @@ test('frame rate and repeated draws at the same time do not change the bag',()=>
   }
 })
 
+test('the pine sways for 10 seconds, easing in and out across rotation',()=>{
+  const story = createNightStory(seeded(1))
+  story.resize(portrait)
+  const start = story(.1).pine
+  assert.ok(start>0 && start<.01)
+  assert.equal(story(4).pine,1)
+  story.resize(landscape)
+  assert.equal(story(5).pine,1)
+  const fading = story(8).pine
+  assert.ok(fading>0 && fading<1)
+  const end = story(9.9).pine
+  assert.ok(end>0 && end<.01)
+  assert.equal(story(10).pine,0)
+})
+
 test('the exposed pine tip bends further when the other branches leave the frame',()=>{
   const extra = crop=>nightLayout(crop).tipFlex
   assert.equal(extra(desktop),0)
