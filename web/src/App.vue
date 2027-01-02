@@ -431,10 +431,9 @@ async function pushSaved(message) {
     <GoalGuide ref="guide" v-else-if="guiding && !pending && account" :key="owner" :count="goals.length" :today="today"
       :goals="goals" :initial="plan.guide" :saving="saving||!!conflict" :store="storeStep" :finish="finishGuide" @leave="leaveGuide"/>
     <template v-else-if="!pending">
-    <section class="hero compact" :class="{'plan-hero':page!=='goals'}">
+    <section class="hero compact plan-hero">
       <NightScene/>
       <h1>{{sections[page]}}</h1>
-      <a v-if="page==='goals' && !demo" class="primary" href="/#start" @click.exact.prevent="go('start')"><Plus/>Новая цель</a>
     </section>
 
     <section v-if="created && isDay" class="saved panel">
@@ -511,6 +510,7 @@ async function pushSaved(message) {
         <button class="subtle" aria-haspopup="dialog" @click="editTask(null,g.id)"><Plus/>Добавить действие</button>
       </article>
       <div v-if="!goals.length" class="panel empty"><h2>Поставьте первую цель</h2><p>Опишите, куда хотите прийти, как измерите результат и что будете делать каждый день.</p></div>
+      <a v-if="!demo" class="primary" href="/#start" @click.exact.prevent="go('start')"><Plus aria-hidden="true"/>Новая цель</a>
     </section>
     </template>
   </main>

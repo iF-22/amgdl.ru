@@ -160,6 +160,43 @@ async function localPlan(page,plan=blank()) {
   await page.route('**/api/plan**',route=>route.fulfill({json:{id:'local',revision:0,plan:JSON.stringify(plan)}}))
 }
 
+for (const [width,colorScheme,count] of [[320,'dark',0],[390,'light',1],[820,'light',2],[1280,'dark',2]]) {
+  test('одинаковые заголовки разделов и новая цель под списком при ширине '+width,async({page})=>{
+    const plan=blank(), today=dateKey(new Date())
+    let id=0
+    for (const sample of examples.slice(0,count)) appendGuide(plan,newGuide(today,sample.icon,sample),today,()=>String(++id))
+    await localPlan(page,plan)
+    await page.setViewportSize({width,height:800})
+    await page.emulateMedia({colorScheme})
+    await page.goto(site+'/#day')
+    const hero=page.locator('.hero')
+    const title=()=>hero.locator('h1').evaluate(el=>{
+      const {x,y,height}=el.getBoundingClientRect()
+      return {x,y,height,size:getComputedStyle(el).fontSize}
+    })
+    await expect(hero).toHaveText('Мой день')
+    await page.evaluate(()=>document.fonts.ready)
+    const day=await title()
+    for (const name of ['Итоги','Мои цели']) {
+      await page.getByRole('link',{name}).press('Enter')
+      await expect(hero).toHaveText(name)
+      expect(await title()).toEqual(day)
+    }
+    const add=page.getByRole('link',{name:'Новая цель'})
+    const grid=page.locator('.goals')
+    await expect(add.locator('svg')).toBeVisible()
+    const box=await add.boundingBox()
+    const first=await grid.locator('.panel').first().boundingBox()
+    expect(box.x).toBe(first.x)
+    expect(box.width).toBe(first.width)
+    if (width<=390) expect(box.width).toBe((await grid.boundingBox()).width)
+    const bottom=await grid.locator('.panel').evaluateAll(cards=>Math.max(...cards.map(el=>el.getBoundingClientRect().bottom)))
+    expect(box.y).toBeGreaterThan(bottom)
+    await add.press('Enter')
+    await expect(page.locator('.guide')).toBeVisible()
+  })
+}
+
 test('неполное время и выход за границы числа не сохраняются',async({page})=>{
   await page.goto(site+'/#demo')
   await click(page,'Добавить')

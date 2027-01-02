@@ -85,19 +85,16 @@ watch(canvas, (surface, _, cleanup)=>{
   .night-scene{--scene-shade:.4}
   .night-scene .painting{--width:calc(100cqh * 2170 / 725);left:calc((100cqw - var(--width)) * .39);top:0}
   /* The title sits in the open sky, leaving the moon and the pine clear. */
-  .hero:has(> .night-scene + h1:last-child):not(.welcome .hero){
+  .plan-hero:has(> .night-scene){
     justify-content:flex-start;padding-top:18px;
   }
-  .hero:not(.welcome .hero) > .night-scene + h1:last-child{
-    margin:0;font-size:clamp(28px,9vw,35px);
-  }
-  .hero:has(> .night-scene + h1:last-child):not(.welcome .hero)::after{
+  .plan-hero:has(> .night-scene)::after{
     background:linear-gradient(90deg,var(--mist),transparent 32%);
   }
-  .hero:not(.welcome .hero) > .night-scene:has(+ h1:last-child){
+  .plan-hero > .night-scene{
     --scene-shade:.18;background:var(--mist);
   }
-  .hero:not(.welcome .hero) > .night-scene:has(+ h1:last-child) .painting{
+  .plan-hero > .night-scene .painting{
     --width:max(100cqw,clamp(245cqh,130cqw,278cqh));
     left:calc((100cqw - var(--width)) * .96);top:auto;bottom:0;
     mask-image:linear-gradient(transparent,#000 12%);

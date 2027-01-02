@@ -24,7 +24,6 @@ h1{font-size:clamp(44px,4.6vw,60px);font-weight:800;line-height:1.13;letter-spac
 .track>*{display:block;height:100%;border-radius:5px;background:var(--progress)}
 .compact{height:212px}
 .compact:before{background-position:center 55%}
-.compact .primary{margin-top:-5px}
 .layout,.goals{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(355px,1fr);align-items:start;gap:var(--gap-2xl);margin-top:24px}
 aside{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap-xl);min-width:0}
 .panel{padding:24px 28px;background:var(--paper);border-radius:var(--radius-panel);border:1px solid var(--line);box-shadow:0 5px 20px #16213205;min-width:0}
@@ -61,6 +60,7 @@ aside h2{font-size:20px;letter-spacing:-.5px}
 .empty{text-align:center;padding:56px 10%;color:var(--muted);grid-column:1/-1}
 .empty h3,.empty h2{margin:15px 0 8px;color:var(--ink)}
 .goals{grid-template-columns:repeat(3,minmax(0,1fr))}
+.goals>.primary{grid-column:1}
 .goals .panel-title{gap:var(--gap-md)}
 .goals h2{font-size:20px;flex:1;min-width:0}
 .goals h3{margin:20px 0 8px}
