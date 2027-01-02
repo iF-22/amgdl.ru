@@ -63,10 +63,10 @@ aside h2{font-size:20px;letter-spacing:-.5px}
 .goals>.primary{grid-column:1}
 .goals .panel-title{gap:var(--gap-md)}
 .goals h2{font-size:20px;flex:1;min-width:0}
-.goals h3{margin:20px 0 8px}
+.goals .task-heading{margin-top:18px}
 .goals .track{margin-top:10px}
-.goals .subtle{margin-top:16px;width:100%}
-.linked{width:100%;justify-content:flex-start;font-size:var(--label);padding:12px 0;border-bottom:1px solid var(--line)}
+.linked{width:100%;justify-content:flex-start;font-size:var(--label);padding:12px 0}
+.linked:not(:last-child){border-bottom:1px solid var(--line)}
 .linked svg:last-child{margin-left:auto}
 .goals p{font-size:var(--label);color:var(--muted);line-height:1.6;white-space:pre-line;margin:10px 0 18px}
 .panel,.modal{overflow-wrap:anywhere}

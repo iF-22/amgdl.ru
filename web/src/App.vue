@@ -496,7 +496,12 @@ async function pushSaved(message) {
         </ProgressRoot>
         <p>К {{formatDay(g.due,{day:'numeric',month:'long',year:'numeric'})}}</p>
         <button class="text-action" v-if="!automatic(g)" aria-haspopup="dialog" @click="measureNow(g)">Записать результат <Pencil :size="15"/></button>
-        <h3>Действия</h3>
+        <div class="panel-title task-heading">
+          <h3>Действия</h3>
+          <button type="button" class="subtle compact-action" aria-label="Добавить действие" aria-haspopup="dialog" @click="editTask(null,g.id)">
+            <Plus aria-hidden="true"/>Добавить
+          </button>
+        </div>
         <p v-if="automatic(g) && !activeTasks(g).some(t=>contributes(t,g))">Для автоматического подсчёта добавьте действие с количеством в единицах цели ({{g.unit}}).</p>
         <button class="linked" v-for="t in currentTasks(g)" :key="t.id" aria-haspopup="dialog" @click="editTask(t)">
           <Repeat2 :size="16"/><span>{{t.title}}<small v-if="t.effort">{{quantity(t.effort.amount,t.effort.unit)}} {{automatic(g) && !contributes(t,g)?'· отдельно от суммы':''}}</small><small v-if="t.until">До {{formatDay(t.until)}} включительно</small></span><ChevronRight :size="16"/>
@@ -507,7 +512,6 @@ async function pushSaved(message) {
             <button class="linked" v-for="t in plannedTasks(g)" :key="t.id" aria-haspopup="dialog" @click="editTask(t)">{{t.title}} · с {{formatDay(t.start)}}<ChevronRight :size="16"/></button>
           </CollapsibleContent>
         </CollapsibleRoot>
-        <button class="subtle" aria-haspopup="dialog" @click="editTask(null,g.id)"><Plus/>Добавить действие</button>
       </article>
       <div v-if="!goals.length" class="panel empty"><h2>Поставьте первую цель</h2><p>Опишите, куда хотите прийти, как измерите результат и что будете делать каждый день.</p></div>
       <a v-if="!demo" class="primary" href="/#start" @click.exact.prevent="go('start')"><Plus aria-hidden="true"/>Новая цель</a>
