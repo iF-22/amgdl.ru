@@ -28,6 +28,7 @@ async function register(page) {
   await click(page,'Создать ключ доступа')
   const secret=await page.locator('.secret').innerText({timeout:6000})
   expect(secret).toMatch(/^([A-Z2-9]{4}-){5}[A-Z2-9]{4}$/)
+  await expect(page.getByRole('link',{name:'Скачать'})).toHaveAttribute('download','recovery-code.txt')
   await click(page,'Продолжить')
   await expect(page.locator('.guide')).toBeVisible()
   expect((await plan(page)).plan).toBeNull()
@@ -95,7 +96,12 @@ test('notifications read the device time zone whenever the dialog opens',async({
 })
 
 test('discoverable passkey, real plan, isolated demo and recovery',async({page,browser})=>{
+  const registration=page.waitForResponse(site+'/api/auth/begin')
   const code=await register(page)
+  const {rp,user}=await (await registration).json()
+  expect(rp).toMatchObject({id:new URL(site).hostname,name:'Личные цели'})
+  expect(user.name).toMatch(/^Аккаунт · [0-9A-F]{6}$/)
+  expect(user.displayName).toBe(user.name)
   await createGoal(page)
   const personal = await plan(page)
   expect(JSON.parse(personal.plan).goals).toHaveLength(1)

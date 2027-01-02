@@ -20,5 +20,5 @@ export function readSection() {
 
 export function rememberSection(section) {
   localStorage.setItem('lastSection', section)
-  document.title = (sections[section] || 'О методике') + ' · Амигдала'
+  document.title = sections[section] || 'О методике'
 }

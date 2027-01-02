@@ -30,7 +30,7 @@ onUnmounted(()=>window.removeEventListener('storage',theme))
         <a href="/design.html" target="planner">Дизайн-система</a>
       </div>
     </nav>
-    <iframe title="Амигдала" name="planner" src="/" :style="{width}"></iframe>
+    <iframe title="Личные цели" name="planner" src="/" :style="{width}"></iframe>
   </div>
 </template>
 <style scoped>

@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
@@ -77,7 +78,8 @@ Check(measurements.Title=="Запишите результаты" && measurement
 Check(Schedule(all,new(false)).Upcoming(monthEnd).Single().Message is {Title:"Запишите результаты",Body:"2 замера"},"private measurements");
 Check(Notice.Test.Title=="Пробное уведомление" && Notice.Test.Body.Contains("на этом устройстве"),"test confirms device delivery");
 var notices = new[] {single,first,weekly,measurement,measurements,Notice.Test};
-Check(notices.All(n=>!n.Title.Contains("Амигдала") && !n.Body.Contains("Амигдала")),"all push types leave the app name to the system");
+var oldName = new Regex("амигдал|am[iy]gdal", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+Check(notices.All(n=>!oldName.IsMatch(n.Title) && !oldName.IsMatch(n.Body)),"all push types leave the app name to the system");
 var reviewed = plan.Replace("\"reviews\":{}", """
     "reviews":{"2026-12-28":{"checks":{"a":{"decision":{}},"b":{"unit":"км","actual":0,"decision":{}}}}}
     """);

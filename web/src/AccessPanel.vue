@@ -229,7 +229,7 @@ onUnmounted(()=>{
       <button class="quiet" :disabled="busy" @click="open('login')">Уже есть аккаунт? Войти</button>
     </template>
     <template v-else-if="view==='login'">
-      <DialogTitle>Войти в Амигдалу</DialogTitle>
+      <DialogTitle>Войти</DialogTitle>
       <button class="primary" :disabled="busy" @click="enter('login')"><Fingerprint/>Войти с ключом доступа</button>
       <button class="subtle" :disabled="busy" @click="qr"><QrCode/>Войти по QR-коду</button>
       <button class="quiet" :disabled="busy" @click="open('recover')">Восстановить доступ</button>
@@ -251,7 +251,7 @@ onUnmounted(()=>{
       <code class="secret">{{savedCode}}</code>
       <div class="tools">
         <button class="subtle" @click="copyCode"><Copy/>{{copied?'Скопировано':'Скопировать'}}</button>
-        <a class="subtle" download="amgdl-recovery.txt" :href="'data:text/plain;charset=utf-8,'+encodeURIComponent('amgdl.ru\n'+savedCode+'\n')"><Download/>Скачать</a>
+        <a class="subtle" download="recovery-code.txt" :href="'data:text/plain;charset=utf-8,'+encodeURIComponent('amgdl.ru\n'+savedCode+'\n')"><Download/>Скачать</a>
       </div>
       <p>Код показывается один раз. Храните его отдельно от устройства и никому не передавайте.</p>
       <button class="primary" @click="continueAfterCode">Продолжить</button>

@@ -121,7 +121,7 @@ useFieldVisibility(()=>fields.value?.$el)
   <ConfigProvider v-bind="rekaConfig">
     <main class="shell showcase">
       <header class="masthead">
-        <div class="brand"><img src="/mark.svg" alt="" width="32" height="32">Амигдала</div>
+        <img src="/mark.svg" alt="" width="32" height="32">
         <nav aria-label="Разделы дизайн-системы">
           <a href="#base">Основы</a><a href="#components">Компоненты</a><a href="#calendar">Календарь</a><a href="#forms">Формы</a>
         </nav>
@@ -298,9 +298,8 @@ useFieldVisibility(()=>fields.value?.$el)
 
 <style scoped>
 .showcase{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap-2xl);padding-block:var(--gap-xl) 64px}
-.masthead,.brand,nav,.buttons,.sample-title,.specimen>div{display:flex;align-items:center;gap:var(--gap-md)}
+.masthead,nav,.buttons,.sample-title,.specimen>div{display:flex;align-items:center;gap:var(--gap-md)}
 .masthead,.specimen>div{justify-content:space-between}
-.brand{font-size:20px;font-weight:800;letter-spacing:-.7px}
 nav{gap:var(--gap-2xl);font-size:var(--label)}
 .hero{height:225px}
 .hero h1{font-size:clamp(36px,4.7vw,56px);margin:0 0 14px}
@@ -340,7 +339,6 @@ code{display:block;color:var(--muted);font:500 13px/1.5 ui-monospace,monospace}
   .hero p{font-size:var(--caption);max-width:68%}
   .hero::after{background:linear-gradient(90deg,var(--mist),color-mix(in srgb,var(--mist) 70%,transparent) 48%,transparent 84%)}
   .swatches{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .brand{gap:6px;font-size:17px}
 }
 @media(max-width:380px){
   .swatches{grid-template-columns:repeat(2,minmax(0,1fr))}

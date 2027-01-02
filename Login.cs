@@ -68,7 +68,7 @@ sealed class Login(Database database, Fido2 fido, ILogger<Login> log)
         AssertionOptions? assertion = null;
         if (action is "register" or "add" or "recover")
         {
-            var name = $"Амигдала · {user![..6]}";
+            var name = $"Аккаунт · {user![..6]}";
             creation = fido.RequestNewCredential(new() {
                 User = new() { Id=Convert.FromHexString(user), Name=name, DisplayName=name },
                 ExcludeCredentials=credentials,

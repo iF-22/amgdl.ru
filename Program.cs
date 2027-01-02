@@ -29,7 +29,7 @@ if (origin.Scheme!="https" && !(origin.Scheme=="http" && origin.Host=="localhost
     throw new InvalidOperationException("WebOrigin requires HTTPS or localhost.");
 var site = origin.GetLeftPart(UriPartial.Authority);
 builder.Services.AddSingleton(new Fido2(new Fido2Configuration {
-    RPID=origin.Host, RPName="Амигдала", Origins=new HashSet<string>{site}, ChallengeSize=32, Timeout=120000
+    RPID=origin.Host, RPName="Личные цели", Origins=new HashSet<string>{site}, ChallengeSize=32, Timeout=120000
 }));
 builder.Services.AddSingleton<Login>();
 builder.Services.AddSingleton<Pairing>();

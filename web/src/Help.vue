@@ -4,9 +4,9 @@ import NightScene from './ui/NightScene.vue'
 import { ArrowRight, BookOpen, Languages } from 'lucide-vue-next'
 const terms = [
   ['True North','Долгосрочное направление развития','Ориентир для выбора цели'],
-  ['Hoshin Objective','Какого изменения вы хотите достичь','Цель'],
-  ['Hoshin Target','По какому показателю и значению вы узнаете об успехе','Показатель и цель в цифрах'],
-  ['Hoshin Activities','Что вы делаете для достижения цели','Действия'],
+  ['Hoshin Objective','Изменение, которого вы хотите достичь','Цель'],
+  ['Hoshin Target','Значение показателя, при котором цель достигнута','Показатель и цель в цифрах'],
+  ['Hoshin Activities','Шаги, которые помогают достичь цели','Действия'],
   ['PDCA','Планирование, выполнение, проверка и корректировка','Недельный разбор']
 ]
 </script>
@@ -16,7 +16,7 @@ const terms = [
     <section class="hero compact"><NightScene/><span>Хосин Канри</span><h1>О методике</h1></section>
     <article>
       <h2>Как связать цель с каждым днём</h2>
-      <p>Хосин Канри помогает выбрать важное направление, поставить измеримую цель и проверять, приближают ли к ней ваши действия. В Амигдале мы адаптировали этот подход для личных планов.</p>
+      <p>Хосин Канри помогает выбрать важное направление, поставить измеримую цель и проверять, приближают ли к ней ваши действия. Мы адаптировали этот подход для личных планов.</p>
       <p>Начните с одной цели. Укажите исходное значение, желаемый результат и срок. Выберите действие, которое сможете повторять даже в загруженные дни.</p>
       <p>Чтобы <a href="/#start">создать цель</a>, войдите или создайте ключ доступа. Цели, действия и итоги будут доступны на всех ваших устройствах.</p>
       <p><a href="/#demo">Попробовать на примере</a> можно без регистрации. Демонстрационная цель хранится только в этом браузере и не влияет на ваш план.</p>
@@ -48,7 +48,7 @@ const terms = [
       <h2 id="terms">Термины Хосин Канри</h2>
       <table aria-labelledby="terms">
         <thead>
-          <tr><th scope="col">Термин</th><th scope="col">Значение</th><th scope="col">В Амигдале</th></tr>
+          <tr><th scope="col">Термин</th><th scope="col">Значение</th><th scope="col">На практике</th></tr>
         </thead>
         <tbody>
           <tr v-for="[term,meaning,usage] in terms" :key="term">
@@ -59,7 +59,7 @@ const terms = [
       <dl class="glossary" aria-labelledby="terms">
         <div v-for="[term,meaning,usage] in terms" :key="term">
           <dt>{{term}}</dt>
-          <dd>{{meaning}}. В&nbsp;Амигдале — {{usage.toLowerCase()}}.</dd>
+          <dd>{{meaning}}. На&nbsp;практике&nbsp;— {{usage.toLowerCase()}}.</dd>
         </div>
       </dl>
       <p class="sources">Подробнее о методике · <a href="https://kbjanderson.com/how-to-use-hoshin-kanri-for-personal-organizational-strategic-planning/">Личный Хосин Канри</a> · <a href="https://www.lean.org/lexicon-terms/pdca/">Цикл PDCA</a></p>
