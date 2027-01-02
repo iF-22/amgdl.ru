@@ -77,44 +77,51 @@ test('ночная шапка учитывает настройки движен
   await expect(menu).toBeFocused()
 })
 
-test('параллакс сохраняется при повторном запуске и ждёт запоздавшие данные датчиков',async({context})=>{
+test('параллакс остаётся включённым при смене раздела и выключается после перезапуска',async({context})=>{
   await mockTilt(context)
   async function launch() {
     const page = await context.newPage()
     await page.emulateMedia({colorScheme:'dark'})
-    await page.goto(site+'/')
-    await page.getByRole('button',{name:'Ещё',exact:true}).tap()
-    const tilt = page.getByRole('switch',{name:'Параллакс при наклоне'})
-    return {page,tilt}
+    await page.goto(site+'/#demo')
+    const menu = page.getByRole('button',{name:'Ещё',exact:true})
+    await menu.tap()
+    const tilt = page.getByRole('switch',{name:'Параллакс при наклоне',exact:true})
+    await expect(tilt).not.toBeChecked()
+    await expect(tilt).toHaveAccessibleDescription('Только до перезапуска приложения')
+    expect(await page.evaluate(()=>window.tiltRequests)).toBe(0)
+    return {page,menu,tilt}
   }
-  const first = await launch()
-  await first.tilt.tap()
-  await expect(first.tilt).toBeChecked()
-  await first.page.close()
+  const {page,menu,tilt} = await launch()
+  await tilt.tap()
+  await expect(tilt).toBeChecked()
+  expect(await page.evaluate(()=>localStorage.getItem('sceneTilt'))).toBeNull()
+  await page.keyboard.press('Escape')
+  await page.getByRole('link',{name:'Мои цели',exact:true}).tap()
+  await menu.tap()
+  await expect(tilt).toBeChecked()
+  expect(await page.evaluate(()=>window.tiltRequests)).toBe(1)
 
-  const {page,tilt} = await launch()
+  // An older version may have left the preference in storage.
+  await page.evaluate(()=>{localStorage.sceneTilt = 'on'})
+  await page.close()
+  await launch()
+})
+
+test('параллакс ждёт запоздавшие данные датчиков в текущем запуске',async({page,context})=>{
+  await mockTilt(context)
+  await page.emulateMedia({colorScheme:'dark'})
+  await page.goto(site+'/#demo')
+  await page.getByRole('button',{name:'Ещё',exact:true}).tap()
+  const tilt = page.getByRole('switch',{name:'Параллакс при наклоне'})
+  await tilt.tap()
   const status = page.getByRole('dialog').getByRole('status')
   await expect(status).toContainText('Нет данных')
   await expect(tilt).toBeChecked()
-  expect(await page.evaluate(()=>window.tiltRequests)).toBe(0)
+  await expect(page.getByRole('button',{name:'Запросить доступ к датчикам'})).toBeVisible()
   await sendTilt(page,0,8)
   await expect(status).toHaveCount(0)
   await expect.poll(()=>displacement(page.locator('.hero .night-scene canvas'))).toBeCloseTo(4.7,0)
-  await page.close()
-
-  const restored = await launch()
-  await expect(restored.tilt).toBeChecked()
-  const retry = restored.page.getByRole('button',{name:'Запросить доступ к датчикам'})
-  await expect(retry).toBeVisible()
-  await retry.press('Enter')
-  await expect(retry).toHaveCount(0)
-  expect(await restored.page.evaluate(()=>window.tiltRequests)).toBe(1)
-  await expect(restored.tilt).toBeChecked()
-  await restored.tilt.press('Space')
-  await expect(restored.tilt).not.toBeChecked()
-  await restored.page.close()
-  const off = await launch()
-  await expect(off.tilt).not.toBeChecked()
+  expect(await page.evaluate(()=>window.tiltRequests)).toBe(1)
 })
 
 test('луна, ореол и дорожка плавно светлеют и гаснут один раз на спокойной воде и на волнах',async({page})=>{

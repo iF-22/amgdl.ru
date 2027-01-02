@@ -6,7 +6,7 @@ motion.addEventListener('change', event=>{ motionAllowed.value = event.matches }
 
 export const tiltAvailable = ref(window.isSecureContext && !!window.DeviceOrientationEvent &&
   (navigator.maxTouchPoints > 0 || matchMedia('(any-pointer:coarse)').matches))
-export const tiltEnabled = ref(tiltAvailable.value && localStorage.sceneTilt === 'on')
+export const tiltEnabled = ref(false)
 export const tiltIssue = ref('')
 export const canRequestTilt = typeof window.DeviceOrientationEvent?.requestPermission === 'function'
 const retry = ref(0)
@@ -27,8 +27,6 @@ export async function toggleTilt(on) {
   }
   tiltEnabled.value = on
   tiltIssue.value = ''
-  if (on) localStorage.sceneTilt = 'on'
-  else localStorage.removeItem('sceneTilt')
 }
 
 const radians = Math.PI / 180

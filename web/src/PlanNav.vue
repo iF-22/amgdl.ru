@@ -64,8 +64,13 @@ watch(() => props.page, () => { expanded.value = false })
           <Moon/>Тёмная тема
         </SwitchField>
         <template v-if="dark && tiltAvailable && motionAllowed">
-          <SwitchField :model-value="tiltEnabled" @update:model-value="toggleTilt">
-            <Smartphone/>Параллакс при наклоне
+          <SwitchField :model-value="tiltEnabled" @update:model-value="toggleTilt"
+            aria-labelledby="tilt-label" aria-describedby="tilt-hint">
+            <Smartphone aria-hidden="true"/>
+            <span>
+              <span id="tilt-label">Параллакс при наклоне</span>
+              <small id="tilt-hint">Только до перезапуска приложения</small>
+            </span>
           </SwitchField>
           <p v-if="tiltIssue" role="status">{{tiltIssue}}</p>
           <button v-if="tiltIssue && tiltEnabled && canRequestTilt" type="button" class="subtle" @click="toggleTilt(true)">
@@ -111,6 +116,7 @@ nav:not(.expanded) .tab[aria-current] svg,.tab[aria-expanded=true] svg {stroke-w
 .extras svg {width:20px;height:20px}
 .extras svg:last-child {width:17px;color:var(--muted);margin-left:auto}
 .extras small {display:block;font-weight:550;color:var(--muted);overflow-wrap:anywhere}
+.extras .switch-row small {font-size:var(--caption);text-wrap:balance}
 .extras button>small {margin-left:auto;color:var(--accent)}
 .extras button>small+svg {margin-left:0}
 @media (max-width:735px) {
