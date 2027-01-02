@@ -1,19 +1,22 @@
 #version 300 es
 precision highp float;
 uniform sampler2D art;
-uniform vec3 clock; // seconds in view, ages of bite and shooting star
+uniform vec3 clock; // seconds in view, age of bite, shooting star progress
 uniform vec4 air;   // moon, mist, stars, flight progress
 uniform vec4 shore; // water, boat progress, pine, travelling gust
 uniform vec2 view;  // foreground displacement in pixels of the painting
 uniform float entrance;
 uniform float tipFlex;
 uniform float smallArt;
-uniform vec4 glints[9]; // visible star centres, starts and lengths
+uniform vec4 glints[16]; // visible star centres, starts and lengths
+uniform vec4 meteorPath; // start and end in the visible sky
 in vec2 point;
 out vec4 color;
 
 const vec2 size = vec2(2170., 725.);
 const vec2 moon = vec2(1190., 302.);
+const float moonStrength = .55;
+const float reflectionStrength = .70;
 const vec2 floatTip = vec2(1452., 621.);
 
 float spot(vec2 delta, vec2 radii) {
@@ -139,42 +142,51 @@ float skyThroughPine(vec2 uv) {
   return smoothstep(.059,.080,shadow) * (1.-smoothstep(.032,.050,contrast));
 }
 
-// Each star has a single soft glint. Its centre sits on the existing dot of ink.
+// Enlarge the core and halo together when the painting is scaled down.
 float starlight(vec2 p) {
-  for (int i=0; i<9; i++) {
+  float scale = 1.35 + .65*smallArt;
+  for (int i=0; i<glints.length(); i++) {
     vec4 star = glints[i];
     if (star.w==0. || star.z>air.z) break;
-    vec2 d = p-star.xy;
+    if (air.z>=star.z+star.w) continue;
+    vec2 d = (p-star.xy)/scale;
     float r2 = dot(d,d);
     if (r2>196.) continue;
     float light = pulse(air.z-star.z,star.w);
-    float halo = .26*exp(-.034*r2) + .075*exp(-.013*r2);
-    return light * (.54*exp(-.21*r2) + halo*light);
+    float halo = .31*exp(-.034*r2) + .09*exp(-.013*r2);
+    return .78 * light * (.74*exp(-.19*r2) + halo*light);
   }
   return 0.;
 }
 
-vec3 moonlight(vec2 p, vec3 base) {
+vec3 moonlight(vec2 p, vec3 base, float spread) {
   float radius = length(p - moon);
-  float glow = pulse(air.x,.68) + .68*pulse(air.x-.45,.55);
   // Light spills beyond the rim, then reaches the haze above the mountain.
   float sky = 1. - smoothstep(356.,421., p.y + .24*(p.x-moon.x));
-  float falloff = exp(-max(0.,radius-87.)/(32.+(51.+17.*smallArt)*glow));
+  float falloff = exp(-max(0.,radius-87.)/(32.+(66.+22.*smallArt)*spread));
   float rim = smoothstep(83.,91.,radius);
-  vec3 light = mix(vec3(.15,.16,.23), vec3(.32,.276,.185)*falloff*sky, rim);
-  return base + glow * light * (1.-.61*base) * (1.+.22*smallArt*rim);
+  vec3 light = mix(vec3(.21,.25,.35), vec3(.51,.43,.28)*falloff*sky, rim);
+  return light * (1.-.61*base) * (1.+.22*smallArt*rim);
 }
 
 float shootingStar(vec2 p) {
-  float age = clock.z;
-  if (age <= 0. || age >= 1.4) return 0.;
-  vec2 start = vec2(1100., 181.);
-  vec2 path = vec2(-157., 62.);
-  vec2 delta = p - start - path * age / 1.4;
-  float trail = -dot(delta, normalize(path));
-  float distanceToTail = length(delta + clamp(trail, 0., 78.) * normalize(path));
-  return .57 * pulse(age, 1.4) * (1. - smoothstep(0., 78., trail)) *
-    (1. - smoothstep(.1, 1.65, distanceToTail));
+  float u = clock.z;
+  vec2 path = meteorPath.zw - meteorPath.xy;
+  vec2 delta = p - (meteorPath.xy + path*u);
+  vec2 direction = normalize(path);
+  float behind = -dot(delta, direction);
+  // Grow the trail from the starting point and taper it into the sky.
+  float tail = min(158.,length(path)*u);
+  float scale = 1. + .65*smallArt;
+  float distanceToTail = length(delta + clamp(behind,0.,tail)*direction)/scale;
+  if (distanceToTail>18.) return 0.;
+  float taper = 1. - smoothstep(0.,max(.01,tail),behind);
+  float streak = .64*(1.-smoothstep(.15,1.+1.2*taper,distanceToTail))
+               + .17*exp(-.07*distanceToTail*distanceToTail);
+  float r2 = dot(delta,delta)/(scale*scale);
+  float head = .82*exp(-.10*r2) + .28*exp(-.018*r2);
+  float fade = smoothstep(0.,.09,u) * (1.-smoothstep(.83,1.,u));
+  return fade * (head + taper*streak);
 }
 
 // Smooth, anisotropic noise keeps the veils stretched along the valley.
@@ -219,7 +231,17 @@ float ring(vec2 p, float age) {
   return (1. - smoothstep(.5, 4.+1.9*smallArt, d)) * pulse(age, 2.8);
 }
 
-// The rod bends about the grip. Only a bite moves the line on the lake.
+// The line runs from the rod's last guide to the stationary float.
+float lineDrop(vec2 p) {
+  return clamp((p.y - 560.) / (floatTip.y - 560.), 0., 1.);
+}
+
+float lineMask(vec2 p) {
+  float x = mix(1425., floatTip.x, lineDrop(p));
+  return 1. - smoothstep(4., 13., abs(p.x - x));
+}
+
+// The rod bends about the grip in the angler's local coordinates.
 vec2 bite(vec2 p) {
   float age = clock.y;
   vec2 grip = vec2(1374,596), rod = vec2(62,-44);
@@ -229,10 +251,9 @@ vec2 bite(vec2 p) {
               - 1.4 * pulse(age-.51,.38) + 7. * pulse(age-.78,2.65);
   lift *= 1.+.42*smallArt;
   vec2 offset = -vec2(.63,1.) * lift * pole * mix(along, along*along, .45);
-  float drop = clamp((p.y - 560.) / 61., 0., 1.);
-  float line = 1. - smoothstep(4., 13., abs(p.x - 1425. - 27.*drop));
+  float drop = lineDrop(p);
   float pull = -.28*lift + 1.7*drop*lift;
-  return mix(offset, vec2(pull*(1.-drop),0.), line * smoothstep(563.,580.,p.y));
+  return mix(offset, vec2(pull*(1.-drop),0.), lineMask(p) * smoothstep(563.,580.,p.y));
 }
 
 // Include the highlights inside the hull and the woven canopy, but leave the
@@ -253,16 +274,24 @@ float boatMask(vec2 p, vec3 paint) {
   vec2 d = p-vec2(1377,596);
   float pole = 1.-smoothstep(3.,7.,length(d-rod*clamp(dot(d,rod)/dot(rod,rod),0.,1.)));
   pole *= max(outline,1.-smoothstep(587.,591.,p.y));
-  return max(max(body,cabin),max(angler,pole));
+  float line = lineMask(p) * smoothstep(550.,562.,p.y);
+  return max(max(body,cabin),max(angler,max(pole,line)));
 }
 
 vec3 rockBoat(vec2 p, vec3 base, float lod) {
   float u = shore.y;
-  float damping = smoothstep(0.,.087,u) * exp(-2.2*u) * (1.-smoothstep(.66,1.,u));
-  float pitch = .058 * damping * sin(14.14*u);
+  // Three rolls in 8.6 seconds. Let the third settle back to level.
+  float damping = smoothstep(0.,.09,u) * (1.-smoothstep(.65,1.,u));
+  float pitch = (.055-.014*u) * damping * sin(6.*3.141593*u);
   vec2 pivot = vec2(1325.,618.);
   float c = cos(pitch), s = sin(pitch);
   vec2 q = pivot + mat2(c,-s,s,c)*(p-pivot);
+  // Follow the rod at the top of the line, then release the vertical
+  // motion before the waterline and the horizontal motion at the float.
+  vec2 release = smoothstep(vec2(560.),vec2(floatTip.y,590.),p.yy);
+  q = mix(q,p,smoothstep(1400.,1410.,p.x)*release);
+  // Sample the rolled and bent rod once so neither pose shows through.
+  if (clock.y > 0.) q -= bite(q);
   // A rising end exposes more of the dark hull, never its reflection.
   q.y = min(q.y,max(619.5,p.y));
   vec3 moved = textureLod(art,q/size,lod).rgb;
@@ -309,14 +338,17 @@ void main() {
     vec2 bend = vec2(.43,1.) + tip*vec2(.34,1.96);
     uv -= pine * shore.z * (bend * sway + vec2(1.,.58) * (4.4 + 1.1*sin(3.2*t)));
   }
-  if (clock.y > 0. && p.y > 520. && p.x > 1220. && p.x < 1480.) uv -= bite(p);
 
-  // Narrow the ripples towards the far end of the moon path.
-  float shimmer = 0.;
-  if (shore.x > 0. && p.y > 594. && p.x > 880. && p.x < 1550.) {
-    float depth = (p.y - 594.) / 131.;
-    float path = (1. - smoothstep(48., 212., abs(p.x-1184.))) * smoothstep(594.,604.,p.y);
+  // The disc and the stronger reflection share a single rise and fall.
+  float glow = 1. - smoothstep(0.,.5,abs(air.x-.5));
+  float path = 0.;
+  if ((glow > 0. || shore.x > 0.) && p.y > 594.) {
+    path = (1. - smoothstep(48., 212., abs(p.x-1184.))) * smoothstep(594.,604.,p.y);
     path *= 1. - smoothstep(1240.,1260.,p.x) * (1. - smoothstep(622.,633.,p.y));
+  }
+  float shimmer = 0.;
+  if (shore.x > 0. && path > 0.) {
+    float depth = (p.y - 594.) / 131.;
     float row = 120. * log(1. + depth);
     float wave = sin(.89*row + .049*p.x - 2.24*t) + .61*sin(1.47*row - .06*p.x - 1.61*t);
     float swell = (.66 + .52*depth) * path * shore.x;
@@ -330,12 +362,12 @@ void main() {
   float lod = max(0., log2(fwidth(point.x)) - .68);
   vec3 rgb = textureLod(art, uv / size, lod).rgb;
   if (p.x>840. && p.x<1070. && p.y>240. && p.y<365.) rgb = clearSky(p,rgb,lod);
-  if (shore.y > 0. && p.y > 535. && p.y < 620. && p.x > 1257. && p.x < 1456.) {
+  if ((shore.y > 0. || clock.y > 0.) && p.y > 535. && p.y < 620. && p.x > 1257. && p.x < 1466.) {
     rgb = rockBoat(p,rgb,lod);
   }
   if (air.z > 0. && p.y < 260.) rgb += starlight(p) * vec3(.79,.89,1.);
   if (clock.z > 0.) rgb += shootingStar(p) * vec3(.79,.89,1.);
-  if (air.x > 0.) rgb = moonlight(p,rgb);
+  if (glow > 0.) rgb += moonStrength * glow * moonlight(p,rgb,glow);
   if (air.w > 0.) {
     // Flight stays on the sky plane. Use the swaying foreground's coordinates
     // for the occlusion, so branches move across the birds independently.
@@ -347,6 +379,11 @@ void main() {
   rgb += gustLight * mix(vec3(.64,.82,1.),vec3(1.,.94,.76),smoothstep(.33,.64,rgb.g));
   if (clock.y > 0. && p.y > 606.) {
     rgb += vec3(.17,.21,.23) * (1.+.45*smallArt) * (ring(p,clock.y) + .67*ring(p,clock.y-.6));
+  }
+  // Light the painted highlights last, after wind, ripples and the float.
+  if (glow > 0. && path > 0.) {
+    float reflected = reflectionStrength * glow * path * (.12 + .56*smoothstep(.22,.76,rgb.g));
+    rgb += reflected * vec3(1.,.90,.68) * max(vec3(0.),1.-rgb);
   }
   color = vec4(rgb,1.);
 }

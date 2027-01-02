@@ -37,11 +37,12 @@ function prepare(gl, art) {
   const shore = gl.getUniformLocation(program, 'shore')
   const view = gl.getUniformLocation(program, 'view')
   const glints = gl.getUniformLocation(program, 'glints[0]')
+  const meteorPath = gl.getUniformLocation(program, 'meteorPath')
   const entrance = gl.getUniformLocation(program, 'entrance')
   const tipFlex = gl.getUniformLocation(program, 'tipFlex')
   const small = gl.getUniformLocation(program, 'smallArt')
   const full = nightLayout()
-  let previous
+  let previous, previousMeteor
   return (time, frame, x, y, layout = full)=>{
     if (previous!==layout) {
       gl.uniform4fv(glints, layout.glints)
@@ -49,6 +50,10 @@ function prepare(gl, art) {
       gl.uniform1f(tipFlex, layout.tipFlex)
       gl.uniform1f(small, layout.small)
       previous = layout
+    }
+    if (layout.meteor && previousMeteor!==layout.meteor) {
+      gl.uniform4fv(meteorPath, layout.meteor)
+      previousMeteor = layout.meteor
     }
     gl.uniform3f(clock, time, frame.bite, frame.meteor)
     gl.uniform4f(air, frame.moon, frame.mist, frame.stars*layout.span, frame.birds)

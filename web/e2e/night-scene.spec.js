@@ -117,6 +117,58 @@ test('параллакс сохраняется при повторном зап
   await expect(off.tilt).not.toBeChecked()
 })
 
+test('луна, ореол и дорожка плавно светлеют и гаснут один раз на спокойной воде и на волнах',async({page})=>{
+  await page.emulateMedia({colorScheme:'dark'})
+  await page.goto(site+'/#demo')
+  await page.waitForFunction(()=>{
+    const gl = document.querySelector('.plan-hero canvas')?.getContext('webgl2')
+    return !!gl?.getParameter(gl.CURRENT_PROGRAM)
+  })
+  const samples = await page.locator('.plan-hero canvas').evaluate(el=>{
+    const gl = el.getContext('webgl2')
+    const program = gl.getParameter(gl.CURRENT_PROGRAM)
+    const uniform = name=>gl.getUniformLocation(program,name)
+    const w = Math.round(el.width*100/2170), h = Math.round(el.height*85/725)
+    const pixels = new Uint8Array(4*w*h)
+    function brightness(x,y) {
+      gl.readPixels(Math.round(x*el.width/2170),Math.round(y*el.height/725),w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+      let sum = 0
+      for (let i=0; i<pixels.length; i+=4) sum += .2126*pixels[i] + .7152*pixels[i+1] + .0722*pixels[i+2]
+      return sum/(w*h)
+    }
+    // Draw synchronously at the same wave phase and subtract nearby open water.
+    gl.uniform3f(uniform('clock'),42,0,0)
+    gl.uniform2f(uniform('view'),0,0)
+    return [[0,0],[1,.52]].map(([water,gust])=>{
+      gl.uniform4f(uniform('shore'),water,0,0,gust)
+      return [0,.125,.25,.375,.5,.625,.75,.875,1].map(moon=>{
+        gl.uniform4f(uniform('air'),moon,0,0,0)
+        gl.drawArrays(gl.TRIANGLES,0,3)
+        return {
+          disc:brightness(1140,380),
+          halo:brightness(1030,380),
+          reflection:brightness(1134,15)-brightness(850,15)
+        }
+      })
+    })
+  })
+  for (const frames of samples) {
+    // The increase should be more pronounced on the lake than on the disc.
+    const discGain = frames[4].disc-frames[0].disc
+    const reflectionGain = frames[4].reflection-frames[0].reflection
+    expect(reflectionGain).toBeGreaterThan(1.2*discGain)
+    for (const [area,[min,max]] of Object.entries({disc:[15,20],halo:[27,43],reflection:[20,33]})) {
+      const light = frames.map(frame=>frame[area]-frames[0][area])
+      expect(light[4]).toBeGreaterThan(min)
+      expect(light[4]).toBeLessThan(max)
+      for (let i=0; i<4; i++) {
+        expect(light[i+1]).toBeGreaterThan(light[i])
+        expect(light.at(-1-i)).toBeCloseTo(light[i],1)
+      }
+    }
+  }
+})
+
 test('звёзды и сосна учитывают границы шапки при смене ширины и ориентации',async({page})=>{
   await page.emulateMedia({colorScheme:'dark'})
   await page.addInitScript(()=>{
@@ -130,7 +182,7 @@ test('звёзды и сосна учитывают границы шапки п
     }
     const upload = gl.uniform4fv
     gl.uniform4fv = function(location,values,...args) {
-      if (this.canvas.closest('.night-scene') && values.length===36) {
+      if (this.canvas.closest('.night-scene') && values.length===64) {
         window.visibleStars = values.filter((value,i)=>i%4===3 && value>0).length
       }
       return upload.call(this,location,values,...args)
@@ -160,18 +212,18 @@ test('звёзды и сосна учитывают границы шапки п
     expect(await tipFlex()).toBe(.5)
     return width
   }
-  await expect.poll(starCount).toBe(6)
+  await expect.poll(starCount).toBe(13)
   const width = await checkPortrait()
   await page.setViewportSize({width:320,height:680})
-  await expect.poll(starCount).toBe(7)
+  await expect.poll(starCount).toBe(13)
   expect(await checkPortrait()).toBeLessThan(width)
   await page.setViewportSize({width:844,height:390})
-  await expect.poll(starCount).toBe(5)
+  await expect.poll(starCount).toBe(11)
   expect(await tipFlex()).toBeLessThan(.5)
   await page.setViewportSize({width:1280,height:820})
-  await expect.poll(starCount).toBe(3)
+  await expect.poll(starCount).toBe(8)
   await page.setViewportSize({width:390,height:844})
-  await expect.poll(starCount).toBe(6)
+  await expect.poll(starCount).toBe(13)
   expect(await checkPortrait()).toBe(width)
   expect(await page.evaluate(()=>window.invalidTilt)).toBeFalsy()
 })
